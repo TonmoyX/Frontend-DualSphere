@@ -16,15 +16,23 @@ export class ApiError extends Error {
 
 export const SUSPENDED_EVENT = "ds:suspended";
 
-let refreshing: Promise<boolean> | null = null;
+/**
+ * "ok" = new access token issued · "invalid" = the session is really over (sign in again)
+ * "unreachable" = server asleep / network down / 5xx — NOT a reason to sign the user out.
+ */
+type RefreshResult = "ok" | "invalid" | "unreachable";
+let refreshing: Promise<RefreshResult> | null = null;
 
-async function refreshSession(): Promise<boolean> {
+async function refreshSession(): Promise<RefreshResult> {
   refreshing ??= fetch(`${API_URL}/api/v1/auth/refresh`, { method: "POST", credentials: "include" })
-    .then((r) => r.ok)
-    .catch(() => false)
+    .then((r): RefreshResult => (r.ok ? "ok" : r.status === 401 || r.status === 403 ? "invalid" : "unreachable"))
+    .catch((): RefreshResult => "unreachable")
     .finally(() => setTimeout(() => (refreshing = null), 0));
   return refreshing;
 }
+
+// Auth endpoints answer 401 for wrong passwords etc. — never try to refresh on those.
+const NO_REFRESH = ["/auth/login", "/auth/refresh", "/auth/logout", "/auth/signup", "/auth/login/mfa"];
 
 type Opts = Omit<RequestInit, "body"> & { body?: unknown; retry?: boolean };
 
@@ -37,13 +45,13 @@ export async function api<T = unknown>(path: string, opts: Opts = {}): Promise<T
     body: body !== undefined ? JSON.stringify(body) : undefined,
   });
 
-  // Expired access token: refresh once and retry. The server flags this with a header
-  // even on public routes (otherwise they'd silently answer as "logged out").
-  if (retry && (res.headers.get("x-auth-expired") === "1" || res.status === 401)) {
-    const expired =
-      res.headers.get("x-auth-expired") === "1" ||
-      (await res.clone().json().catch(() => null))?.error?.code === "TOKEN_EXPIRED";
-    if (expired && (await refreshSession())) return api<T>(path, { ...opts, retry: false });
+  // Expired or missing access token: refresh once and retry. The access cookie is deleted by the browser when it
+  // expires (15 min), so a request can arrive with no token at all and get a plain 401 — refresh on ANY 401, not
+  // only TOKEN_EXPIRED. Only a refresh that says "invalid" ends the session; an unreachable server doesn't.
+  if (retry && !NO_REFRESH.includes(path) && (res.headers.get("x-auth-expired") === "1" || res.status === 401)) {
+    const r = await refreshSession();
+    if (r === "ok") return api<T>(path, { ...opts, retry: false });
+    if (r === "unreachable") throw new ApiError(503, "SERVER_UNREACHABLE", "Can't reach the server right now — try again in a moment");
   }
 
   if (!res.ok) {
@@ -70,8 +78,8 @@ export const patch = <T>(path: string, body?: unknown) => api<T>(path, { method:
 export const del = <T>(path: string, body?: unknown) => api<T>(path, { method: "DELETE", body });
 
 /** Keeps the session warm so access tokens rarely expire mid-use. */
-export function refreshNow() {
-  return refreshSession();
+export async function refreshNow() {
+  return (await refreshSession()) === "ok";
 }
 
 export function errorMessage(err: unknown): string {
