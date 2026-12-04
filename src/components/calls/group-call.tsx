@@ -1,7 +1,7 @@
 "use client";
 
-import { AnimatePresence, motion } from "framer-motion";
-import { Mic, MicOff, Phone, PhoneOff, Users, Video, VideoOff } from "lucide-react";
+import { AnimatePresence, motion, useMotionValue } from "framer-motion";
+import { Maximize2, Mic, MicOff, Minimize2, MonitorOff, MonitorUp, Phone, PhoneOff, Users, Video, VideoOff } from "lucide-react";
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { toast } from "sonner";
 import { UserAvatar } from "@/components/common/bits";
@@ -9,7 +9,8 @@ import { get } from "@/lib/api";
 import { getSocket } from "@/lib/socket";
 import { cn } from "@/lib/utils";
 import { useAuth } from "@/providers/auth-provider";
-import { tone } from "./call-provider";
+import { stopAllTones, tone, useCall } from "./call-provider";
+import { canShareScreen, SpeakerButton, useCallAudio } from "./call-controls";
 
 /**
  * Group voice/video calls (mesh WebRTC, up to 8 people). Everyone joins AS THEMSELVES — names and photos are
@@ -20,7 +21,7 @@ export interface CallUser { id: string; username?: string; displayName: string; 
 export interface GroupCallState { callId: string; kind: Kind; participants: CallUser[] }
 interface Ring { callId: string; conversationId: string; kind: Kind; title: string | null; from: CallUser }
 interface Active { callId: string; conversationId: string; kind: Kind; title: string }
-interface Tile { user: CallUser; stream: MediaStream; video: boolean; muted: boolean; connected: boolean }
+interface Tile { user: CallUser; stream: MediaStream; video: boolean; muted: boolean; connected: boolean; screen: boolean }
 interface PeerConn { pc: RTCPeerConnection; stream: MediaStream; pendingIce: RTCIceCandidateInit[] }
 
 interface Ctx {
@@ -36,7 +37,7 @@ export const useGroupCall = () => useContext(GroupCallCtx);
 
 const fmt = (s: number) => `${String(Math.floor(s / 60)).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}`;
 type Ack = { callId?: string; conversationId?: string; kind?: Kind; participants?: CallUser[]; error?: string };
-type Signal = { type: "offer" | "answer" | "ice" | "state"; sdp?: RTCSessionDescriptionInit; candidate?: RTCIceCandidateInit; muted?: boolean; video?: boolean };
+type Signal = { type: "offer" | "answer" | "ice" | "state"; sdp?: RTCSessionDescriptionInit; candidate?: RTCIceCandidateInit; muted?: boolean; video?: boolean; screen?: boolean };
 
 export function GroupCallProvider({ children }: { children: ReactNode }) {
   const { user } = useAuth();
@@ -46,6 +47,18 @@ export function GroupCallProvider({ children }: { children: ReactNode }) {
   const [calls, setCalls] = useState<Record<string, GroupCallState | null>>({});
   const [muted, setMuted] = useState(false);
   const [cameraOn, setCameraOn] = useState(false);
+  const [minimized, setMinimized] = useState(false); // floating mini window — the site stays usable underneath
+  const [sharing, setSharing] = useState(false);
+  const screenTrack = useRef<MediaStreamTrack | null>(null);
+  const screenStream = useRef<MediaStream | null>(null);
+  const dragX = useMotionValue(0);
+  const dragY = useMotionValue(0);
+  // Loud speaker: all participants' audio elements
+  // In a 1:1 call? Then group rings are ignored (no ringing on top of a conversation)
+  const { busy: oneToOneBusy } = useCall();
+  const busyRef = useRef(false);
+  useEffect(() => { busyRef.current = oneToOneBusy; }, [oneToOneBusy]);
+  const audio = useCallAudio(useCallback(() => Array.from(document.querySelectorAll<HTMLAudioElement>("audio[data-gcall-audio]")), []));
   const [elapsed, setElapsed] = useState(0);
 
   const activeRef = useRef<Active | null>(null);
@@ -88,13 +101,14 @@ export function GroupCallProvider({ children }: { children: ReactNode }) {
     };
     pc.onconnectionstatechange = () => {
       if (pc.connectionState === "connected") {
+        stopAllTones();
         patchTile(u.id, (t) => ({ ...t, connected: true }));
         if (!startedAt.current) startedAt.current = Date.now();
         // Tell the newcomer whether I'm muted / on camera
         signal(u.id, { type: "state", muted: !local.current?.getAudioTracks()[0]?.enabled, video: !!local.current?.getVideoTracks()[0] });
       }
     };
-    setTiles((all) => ({ ...all, [u.id]: all[u.id] ?? { user: u, stream, video: false, muted: false, connected: false } }));
+    setTiles((all) => ({ ...all, [u.id]: all[u.id] ?? { user: u, stream, video: false, muted: false, connected: false, screen: false } }));
     return conn;
   };
 
@@ -113,6 +127,11 @@ export function GroupCallProvider({ children }: { children: ReactNode }) {
     setTiles({});
     setMuted(false);
     setCameraOn(false);
+    screenTrack.current?.stop();
+    screenTrack.current = null;
+    screenStream.current = null;
+    setSharing(false);
+    setMinimized(false);
     setElapsed(0);
     startedAt.current = 0;
     setActiveCall(null);
@@ -152,6 +171,7 @@ export function GroupCallProvider({ children }: { children: ReactNode }) {
       setRing(null);
       // Placeholder so the screen opens immediately
       setActiveCall({ callId: "", conversationId: "", kind, title });
+      audio.startFor(kind);
       await getMedia(kind);
       const r = await new Promise<Ack>((res) => getSocket().emit(emitName, payload, res));
       await enter(r, title);
@@ -177,8 +197,8 @@ export function GroupCallProvider({ children }: { children: ReactNode }) {
   }, []);
 
   // ── controls ──
-  const broadcastState = (patch: { muted?: boolean; video?: boolean }) => {
-    const state = { muted: patch.muted ?? muted, video: patch.video ?? cameraOn };
+  const broadcastState = (patch: { muted?: boolean; video?: boolean; screen?: boolean }) => {
+    const state = { muted: patch.muted ?? muted, video: patch.video ?? cameraOn, screen: patch.screen ?? !!screenTrack.current };
     peers.current.forEach((_p, id) => signal(id, { type: "state", ...state }));
   };
   const toggleMute = () => {
@@ -187,7 +207,61 @@ export function GroupCallProvider({ children }: { children: ReactNode }) {
     setMuted(next);
     broadcastState({ muted: next });
   };
+  // ── screen share: the shared screen takes the video lane to everyone in the call ──
+  const putVideoTrack = async (track: MediaStreamTrack | null, stream: MediaStream) => {
+    for (const [id, { pc }] of peers.current) {
+      const tr = pc.getTransceivers().find((t) => t.receiver.track?.kind === "video" && t.currentDirection !== "stopped");
+      if (tr) {
+        await tr.sender.replaceTrack(track).catch(() => {});
+        if (track && (tr.direction === "recvonly" || tr.direction === "inactive")) {
+          tr.direction = "sendrecv";
+          const offer = await pc.createOffer();
+          await pc.setLocalDescription(offer);
+          signal(id, { type: "offer", sdp: offer });
+        }
+      } else if (track) {
+        pc.addTrack(track, stream);
+        const offer = await pc.createOffer();
+        await pc.setLocalDescription(offer);
+        signal(id, { type: "offer", sdp: offer });
+      }
+    }
+  };
+  const stopShare = async () => {
+    const t = screenTrack.current;
+    if (!t) return;
+    screenTrack.current = null;
+    screenStream.current = null;
+    t.onended = null;
+    t.stop();
+    const cam = local.current?.getVideoTracks()[0] ?? null;
+    await putVideoTrack(cam, local.current ?? new MediaStream());
+    if (localEl.current) localEl.current.srcObject = local.current;
+    setSharing(false);
+    broadcastState({ screen: false, video: !!cam });
+  };
+  const startShare = async () => {
+    if (!canShareScreen() || !activeRef.current?.callId) return;
+    let display: MediaStream;
+    try {
+      display = await navigator.mediaDevices.getDisplayMedia({ video: { frameRate: { ideal: 15, max: 30 } }, audio: false });
+    } catch {
+      return; // picker cancelled
+    }
+    const track = display.getVideoTracks()[0];
+    if (!track) return;
+    track.contentHint = "detail";
+    screenTrack.current = track;
+    screenStream.current = new MediaStream([track]);
+    track.onended = () => void stopShare();
+    await putVideoTrack(track, screenStream.current);
+    if (localEl.current) localEl.current.srcObject = screenStream.current;
+    setSharing(true);
+    broadcastState({ screen: true, video: true });
+  };
+
   const toggleCamera = async () => {
+    if (screenTrack.current) return toast.info("Stop sharing your screen to turn the camera on");
     const existing = local.current?.getVideoTracks()[0];
     if (existing) {
       existing.stop();
@@ -228,7 +302,7 @@ export function GroupCallProvider({ children }: { children: ReactNode }) {
     if (!user) return;
     const s = getSocket();
     const onRing = (r: Ring) => {
-      if (activeRef.current) return;
+      if (activeRef.current || busyRef.current) return;
       setRing(r);
       stopTone.current();
       stopTone.current = tone("ring");
@@ -251,7 +325,7 @@ export function GroupCallProvider({ children }: { children: ReactNode }) {
     };
     const onSignal = async ({ callId, from, data }: { callId: string; from: string; data: Signal }) => {
       if (activeRef.current?.callId !== callId) return;
-      if (data.type === "state") { patchTile(from, (t) => ({ ...t, muted: !!data.muted, video: !!data.video })); return; }
+      if (data.type === "state") { patchTile(from, (t) => ({ ...t, muted: !!data.muted, video: !!data.video || !!data.screen, screen: !!data.screen })); return; }
       let conn = peers.current.get(from);
       if (!conn && data.type === "offer") {
         const info = calls[activeRef.current.conversationId]?.participants.find((p) => p.id === from);
@@ -303,7 +377,8 @@ export function GroupCallProvider({ children }: { children: ReactNode }) {
 
   // Keep the local preview attached when the grid re-renders
   useEffect(() => {
-    if (localEl.current && local.current) localEl.current.srcObject = local.current;
+    const preview = screenStream.current ?? local.current;
+    if (localEl.current && preview && localEl.current.srcObject !== preview) localEl.current.srcObject = preview;
   });
 
   // Leave if the tab closes
@@ -361,44 +436,68 @@ export function GroupCallProvider({ children }: { children: ReactNode }) {
         )}
       </AnimatePresence>
 
-      {/* In-call screen */}
+      {/* In-call screen — full or minimized (one element, so everyone's audio keeps playing) */}
       <AnimatePresence>
         {active && (
           <motion.div
+            drag={minimized}
+            dragMomentum={false}
+            style={{ x: dragX, y: dragY }}
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            className="fixed inset-0 z-[200] flex flex-col bg-gradient-to-b from-[#1b1740] via-[#0f1020] to-black text-white"
+            className={cn(
+              "fixed z-[200] flex flex-col overflow-hidden bg-gradient-to-b from-[#1b1740] via-[#0f1020] to-black text-white",
+              minimized ? "right-3 bottom-20 w-72 cursor-grab rounded-2xl shadow-2xl ring-1 ring-white/15 active:cursor-grabbing sm:right-4 sm:bottom-4" : "inset-0",
+            )}
             role="dialog"
             aria-label="Group call"
           >
-            <div className="flex items-center gap-3 px-5 pt-5">
-              <span className="grid size-10 place-items-center rounded-full bg-white/10"><Users className="size-5" /></span>
+            <div className={cn("flex items-center gap-3", minimized ? "p-3" : "px-5 pt-5")}>
+              <span className={cn("grid shrink-0 place-items-center rounded-full bg-white/10", minimized ? "size-9" : "size-10")}><Users className="size-5" /></span>
               <div className="min-w-0 flex-1">
-                <h2 className="truncate text-lg font-bold">{active.title}</h2>
-                <p className="text-sm text-white/70 tabular-nums">
+                <h2 className={cn("truncate font-bold", minimized ? "text-sm" : "text-lg")}>{active.title}</h2>
+                <p className={cn("text-white/70 tabular-nums", minimized ? "text-xs" : "text-sm")}>
                   {!active.callId ? "Connecting…" : others.length === 0 ? "Waiting for others to join…" : `${count} in call · ${fmt(elapsed)}`}
+                  {sharing ? " · sharing screen" : ""}
                 </p>
               </div>
+              {minimized ? (
+                <button onClick={() => { dragX.set(0); dragY.set(0); setMinimized(false); }} className="grid size-8 shrink-0 place-items-center rounded-full bg-black/40 hover:bg-black/60" aria-label="Open full call screen" title="Full screen">
+                  <Maximize2 className="size-4" />
+                </button>
+              ) : (
+                <button onClick={() => setMinimized(true)} className="grid size-10 shrink-0 place-items-center rounded-full bg-white/15 backdrop-blur hover:bg-white/25" aria-label="Minimize call" title="Minimize — keep using the site">
+                  <Minimize2 className="size-5" />
+                </button>
+              )}
             </div>
 
-            <div className={cn("grid flex-1 gap-3 overflow-y-auto p-4 sm:p-6", cols)}>
-              {/* Me */}
-              <TileView name="You" avatarUrl={user?.avatarUrl ?? null} video={cameraOn} muted={muted} mirrored>
-                <video ref={localEl} autoPlay playsInline muted className={cn("absolute inset-0 size-full object-cover [transform:scaleX(-1)]", !cameraOn && "hidden")} />
+            {/* Tiles stay mounted when minimized (hidden), so nobody's audio stops */}
+            <div className={cn("grid flex-1 gap-3 overflow-y-auto p-4 sm:p-6", cols, minimized && "hidden")}>
+              <TileView name="You" avatarUrl={user?.avatarUrl ?? null} video={cameraOn || sharing} muted={muted}>
+                <video ref={localEl} autoPlay playsInline muted className={cn("absolute inset-0 size-full", sharing ? "object-contain" : "object-cover [transform:scaleX(-1)]", !(cameraOn || sharing) && "hidden")} />
               </TileView>
               {others.map((t) => <RemoteTile key={t.user.id} t={t} />)}
             </div>
 
-            <div className="flex items-center justify-center gap-5 px-6 pb-8 sm:gap-8">
-              <button onClick={toggleMute} className={cn("grid size-14 place-items-center rounded-full backdrop-blur transition-colors", muted ? "bg-white text-black" : "bg-white/15 hover:bg-white/25")} aria-label={muted ? "Unmute" : "Mute"}>
-                {muted ? <MicOff className="size-6" /> : <Mic className="size-6" />}
+            <div className={cn("flex flex-wrap items-center justify-center", minimized ? "gap-2 p-3 pt-0" : "gap-4 px-6 pb-8 sm:gap-6")}>
+              <button onClick={toggleMute} className={cn("grid place-items-center rounded-full backdrop-blur transition-colors", minimized ? "size-9" : "size-14", muted ? "bg-white text-black" : "bg-white/15 hover:bg-white/25")} aria-label={muted ? "Unmute" : "Mute"} title={muted ? "Unmute" : "Mute"}>
+                {muted ? <MicOff className={minimized ? "size-4" : "size-6"} /> : <Mic className={minimized ? "size-4" : "size-6"} />}
               </button>
-              <button onClick={toggleCamera} disabled={!active.callId} className={cn("grid size-14 place-items-center rounded-full backdrop-blur transition-colors disabled:opacity-40", cameraOn ? "bg-white text-black" : "bg-white/15 hover:bg-white/25")} aria-label={cameraOn ? "Turn camera off" : "Turn camera on"}>
-                {cameraOn ? <Video className="size-6" /> : <VideoOff className="size-6" />}
-              </button>
-              <button onClick={leave} className="grid size-16 place-items-center rounded-full bg-red-500 shadow-lg shadow-red-500/30 transition-transform hover:scale-105" aria-label="Leave call">
-                <PhoneOff className="size-7" />
+              <SpeakerButton audio={audio} size={minimized ? "sm" : "lg"} />
+              {!minimized && (
+                <button onClick={toggleCamera} disabled={!active.callId || sharing} className={cn("grid size-14 place-items-center rounded-full backdrop-blur transition-colors disabled:opacity-40", cameraOn ? "bg-white text-black" : "bg-white/15 hover:bg-white/25")} aria-label={cameraOn ? "Turn camera off" : "Turn camera on"} title={cameraOn ? "Camera off" : "Camera on"}>
+                  {cameraOn ? <Video className="size-6" /> : <VideoOff className="size-6" />}
+                </button>
+              )}
+              {!minimized && canShareScreen() && (
+                <button onClick={() => (sharing ? void stopShare() : void startShare())} disabled={!active.callId} className={cn("grid size-14 place-items-center rounded-full backdrop-blur transition-colors disabled:opacity-40", sharing ? "bg-white text-black" : "bg-white/15 hover:bg-white/25")} aria-label={sharing ? "Stop sharing screen" : "Share screen"} title={sharing ? "Stop sharing" : "Share screen"}>
+                  {sharing ? <MonitorOff className="size-6" /> : <MonitorUp className="size-6" />}
+                </button>
+              )}
+              <button onClick={leave} className={cn("grid place-items-center rounded-full bg-red-500 shadow-lg shadow-red-500/30 transition-transform hover:scale-105", minimized ? "size-10" : "size-16")} aria-label="Leave call">
+                <PhoneOff className={minimized ? "size-5" : "size-7"} />
               </button>
             </div>
           </motion.div>
@@ -408,7 +507,7 @@ export function GroupCallProvider({ children }: { children: ReactNode }) {
   );
 }
 
-function TileView({ name, avatarUrl, video, muted, connecting, children }: { name: string; avatarUrl: string | null; video: boolean; muted: boolean; connecting?: boolean; mirrored?: boolean; children?: ReactNode }) {
+function TileView({ name, avatarUrl, video, muted, connecting, children }: { name: string; avatarUrl: string | null; video: boolean; muted: boolean; connecting?: boolean; children?: ReactNode }) {
   return (
     <div className="relative grid min-h-40 place-items-center overflow-hidden rounded-2xl bg-white/5 ring-1 ring-white/10">
       {children}
@@ -431,8 +530,8 @@ function RemoteTile({ t }: { t: Tile }) {
   });
   return (
     <TileView name={t.user.displayName} avatarUrl={t.user.avatarUrl} video={t.video} muted={t.muted} connecting={!t.connected}>
-      <audio ref={audioEl} autoPlay playsInline className="hidden" />
-      <video ref={videoEl} autoPlay playsInline muted className={cn("absolute inset-0 size-full object-cover", !t.video && "hidden")} />
+      <audio ref={audioEl} data-gcall-audio autoPlay playsInline className="hidden" />
+      <video ref={videoEl} autoPlay playsInline muted className={cn("absolute inset-0 size-full", t.screen ? "object-contain" : "object-cover", !t.video && "hidden")} />
     </TileView>
   );
 }
