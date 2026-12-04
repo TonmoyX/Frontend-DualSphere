@@ -10,7 +10,7 @@ import { cn } from "@/lib/utils";
 import { useAuth } from "@/providers/auth-provider";
 import { useSettings } from "@/providers/settings-provider";
 import { ElasticPull } from "./elastic-pull";
-import { Navbar } from "./navbar";
+import { MobileTabBar, Navbar } from "./navbar";
 import { SuspendedScreen } from "./suspended-screen";
 
 const variantStyle = {
@@ -103,10 +103,12 @@ export function SiteChrome({ children }: { children: ReactNode }) {
     <div className="flex min-h-dvh flex-col">
       <Announcement />
       <Navbar />
-      {/* The navbar stays put; pulling down at the top makes only the page sink a little */}
-      <main className="flex-1">
+      {/* The navbar stays put; pulling down at the top makes only the page sink a little.
+          Phones: room at the bottom so the tab bar never covers content (chats have no tab bar). */}
+      <main className={cn("flex-1", user && !pathname.startsWith("/messages") && "max-sm:pb-[calc(3.5rem+env(safe-area-inset-bottom))]")}>
         <ElasticPull disabled={pathname.startsWith("/messages")}>{children}</ElasticPull>
       </main>
+      <MobileTabBar />
     </div>
   );
 }

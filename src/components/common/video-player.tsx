@@ -20,6 +20,28 @@ const fmt = (s: number) => {
  * No download button, no right-click "Save video as…", no picture-in-picture menu.
  * (Determined users can still capture a stream — this removes the built-in ways.)
  */
+/**
+ * Pause every page video (e.g. when a modal or story viewer opens on top of the feed).
+ * keepDialogs: leave videos inside an open dialog alone (the post modal continuing a feed video).
+ */
+export function pauseAllVideos(opts: { keepDialogs?: boolean } = {}) {
+  if (typeof window !== "undefined") window.dispatchEvent(new CustomEvent("ds:video-play", { detail: opts.keepDialogs ? "keep-dialogs" : null }));
+}
+
+/**
+ * Facebook-style continuity: a video keeps its position (and keeps playing) when the same post moves between the
+ * feed and the post modal. The side that closes leaves {time, playing} here; the side that opens picks it up.
+ */
+const handoff = new Map<string, { time: number; playing: boolean }>();
+export function leaveVideoState(src: string, state: { time: number; playing: boolean }) {
+  handoff.set(src, state);
+}
+export function takeVideoState(src: string) {
+  const s = handoff.get(src);
+  handoff.delete(src);
+  return s;
+}
+
 export function VideoPlayer({ src, className, videoClassName, fill = false }: { src: string; className?: string; videoClassName?: string; fill?: boolean }) {
   const wrap = useRef<HTMLDivElement>(null);
   const video = useRef<HTMLVideoElement>(null);
@@ -64,9 +86,37 @@ export function VideoPlayer({ src, className, videoClassName, fill = false }: { 
     return () => document.removeEventListener("fullscreenchange", onFs);
   }, []);
 
+  // Opened inside the post modal: continue from where the feed left off, and hand the position back on close
+  useEffect(() => {
+    const el = video.current;
+    if (!el || !el.closest("[role=dialog]")) return;
+    const s = takeVideoState(src);
+    let resumed = !s;
+    const resume = () => {
+      if (!s) return;
+      resumed = true;
+      el.currentTime = s.time;
+      if (s.playing) void el.play().catch(() => { el.muted = true; void el.play().catch(() => {}); });
+    };
+    if (s) {
+      if (el.readyState >= 1) resume();
+      else el.addEventListener("loadedmetadata", resume, { once: true });
+    }
+    return () => {
+      el.removeEventListener("loadedmetadata", resume);
+      // Torn down before the resume happened (e.g. React re-running effects): pass the original state on unchanged
+      leaveVideoState(src, resumed ? { time: el.currentTime, playing: !el.paused && !el.ended } : s!);
+    };
+  }, [src]);
+
   // Only one video plays at a time across the page
   useEffect(() => {
-    const onOther = (e: Event) => { if ((e as CustomEvent).detail !== video.current) video.current?.pause(); };
+    const onOther = (e: Event) => {
+      const detail = (e as CustomEvent).detail;
+      if (detail === video.current) return;
+      if (detail === "keep-dialogs" && video.current?.closest("[role=dialog]")) return;
+      video.current?.pause();
+    };
     window.addEventListener("ds:video-play", onOther);
     return () => window.removeEventListener("ds:video-play", onOther);
   }, []);

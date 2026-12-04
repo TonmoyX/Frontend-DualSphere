@@ -17,8 +17,10 @@ import { StoriesBar } from "@/components/stories/stories-bar";
 import { Button } from "@/components/ui/button";
 import { errorMessage, post } from "@/lib/api";
 import type { FeedMode } from "@/lib/types";
+import { cn } from "@/lib/utils";
 import { useAuth } from "@/providers/auth-provider";
 import { useSettings } from "@/providers/settings-provider";
+import { useHideOnScroll } from "@/components/layout/use-hide-on-scroll";
 
 export function FeedView() {
   return (
@@ -33,6 +35,8 @@ function FeedViewInner() {
   const mode: FeedMode = useFeedMode();
   const { user } = useAuth();
   const { features } = useSettings();
+  // Phones: the top bar slides away on scroll — the filter pill follows it up to the very top
+  const barHidden = useHideOnScroll();
 
   return (
     <div className="mx-auto grid max-w-[1680px] gap-6 px-4 pt-3 pb-6 lg:grid-cols-[260px_minmax(0,1fr)] lg:px-6 xl:grid-cols-[280px_minmax(0,1fr)_320px] 2xl:gap-8">
@@ -60,7 +64,7 @@ function FeedViewInner() {
         )}
 
         {/* Phones & tablets: the filter sits right under the navbar */}
-        <div className="sticky top-14 z-20 -mx-4 bg-background/90 px-4 py-2 backdrop-blur lg:hidden">
+        <div className={cn("sticky top-14 z-20 -mx-4 bg-background/90 px-4 py-2 backdrop-blur transition-[top] duration-300 ease-out lg:hidden", barHidden && "max-sm:top-0")}>
           <FeedModeSwitch compact layoutId="feed-mode-mobile" />
         </div>
 

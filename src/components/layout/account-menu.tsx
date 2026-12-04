@@ -45,7 +45,8 @@ function SubHeader({ title, onBack }: { title: string; onBack: () => void }) {
 }
 
 /** Facebook-style account menu: profile card, settings/help/display panels, report a problem, log out. */
-export function AccountMenu() {
+/** `placement="tab"`: opened from the mobile bottom bar (opens upward, no chevron badge). */
+export function AccountMenu({ placement = "header" }: { placement?: "header" | "tab" } = {}) {
   const { user, logout } = useAuth();
   const { site } = useSettings();
   const router = useRouter();
@@ -81,13 +82,20 @@ export function AccountMenu() {
   return (
     <>
       <Popover open={open} onOpenChange={(o) => (o ? setOpen(true) : close())}>
-        <PopoverTrigger className="relative ml-1 rounded-full outline-none focus-visible:ring-2 focus-visible:ring-ring" aria-label="Account menu">
-          <UserAvatar src={user.avatarUrl} name={user.displayName} className="size-10" />
-          <span className="absolute -right-0.5 -bottom-0.5 grid size-4 place-items-center rounded-full border-2 border-background bg-muted">
-            <ChevronRight className="size-2.5 rotate-90" strokeWidth={3} />
-          </span>
+        <PopoverTrigger className={cn("relative rounded-full outline-none focus-visible:ring-2 focus-visible:ring-ring", placement === "header" && "ml-1", placement === "tab" && open && "ring-2 ring-primary")} aria-label="Account menu">
+          <UserAvatar src={user.avatarUrl} name={user.displayName} className={placement === "tab" ? "size-8" : "size-10"} />
+          {placement === "header" && (
+            <span className="absolute -right-0.5 -bottom-0.5 grid size-4 place-items-center rounded-full border-2 border-background bg-muted">
+              <ChevronRight className="size-2.5 rotate-90" strokeWidth={3} />
+            </span>
+          )}
         </PopoverTrigger>
-        <PopoverContent align="end" sideOffset={8} className="w-[min(360px,calc(100vw-1rem))] overflow-hidden p-2">
+        <PopoverContent
+          side={placement === "tab" ? "top" : "bottom"}
+          align="end"
+          sideOffset={placement === "tab" ? 14 : 8}
+          className="max-h-[calc(100dvh-6rem)] w-[min(360px,calc(100vw-1rem))] overflow-y-auto p-2"
+        >
           <AnimatePresence mode="wait" custom={dir} initial={false}>
             <motion.div key={panel} custom={dir} variants={slide} initial="initial" animate="animate" exit="exit" transition={{ duration: 0.15 }}>
               {panel === "main" && (

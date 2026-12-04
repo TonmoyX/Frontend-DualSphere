@@ -1,6 +1,8 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
+import { useEffect } from "react";
+import { pauseAllVideos } from "@/components/common/video-player";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { get } from "@/lib/api";
 import type { Post } from "@/lib/types";
@@ -21,6 +23,11 @@ export function PostModal({ post, open, onOpenChange }: { post: Post; open: bool
     enabled: open,
   });
   const p = data ?? post;
+
+  // The feed stays mounted behind the modal — stop any video playing there (the modal's own copy keeps going)
+  useEffect(() => {
+    if (open) pauseAllVideos({ keepDialogs: true });
+  }, [open]);
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>

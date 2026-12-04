@@ -8,6 +8,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { UserAvatar, VerifiedMark } from "@/components/common/bits";
+import { pauseAllVideos } from "@/components/common/video-player";
 import { AnimatedEmoji } from "@/components/messages/animated-emoji";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { del, errorMessage, get, post } from "@/lib/api";
@@ -19,6 +20,8 @@ const STORY_REACTIONS = ["❤️", "😂", "😮", "😢", "🔥", "👏"];
 
 /** Full-screen story viewer: progress bars, tap to navigate, hold to pause, react, send a message. */
 export function StoryViewer({ groups, start, onClose }: { groups: StoryGroup[]; start: number; onClose: () => void }) {
+  // Stop feed/chat videos behind the viewer
+  useEffect(() => { pauseAllVideos(); }, []);
   const qc = useQueryClient();
   const [gi, setGi] = useState(start);
   const [si, setSi] = useState(() => {

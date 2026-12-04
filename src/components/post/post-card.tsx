@@ -8,7 +8,7 @@ import { LockedPostPanel } from "@/components/money/pay";
 import { CommunityRemoveDialog, useCommunityPage } from "@/components/community/community-context";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { AnonAvatar, compact, RoleBadge, TimeAgo, UserAvatar, VerifiedMark } from "@/components/common/bits";
 import {
@@ -40,6 +40,7 @@ import { FOCUS_COMPOSER_EVENT } from "./comment-thread";
 import { EditPostDialog } from "./edit-post-dialog";
 import { TaggedLine } from "./tag-picker";
 import { MediaGrid } from "./media-grid";
+import { leaveVideoState, takeVideoState } from "@/components/common/video-player";
 import { PostModal } from "./post-modal";
 import { ReportDialog } from "./report-dialog";
 import { ShareButton } from "./share-menu";
@@ -55,7 +56,27 @@ import { policiesFor, policyMeta } from "./share-policy";
 export function PostCard({ post, linkToDetail, variant }: { post: Post; linkToDetail?: boolean; variant?: "feed" | "detail" | "embedded" }) {
   const v = variant ?? (linkToDetail === false ? "detail" : "feed");
   const [modalOpen, setModalOpen] = useState(false);
-  const openComments = () => (v === "feed" ? setModalOpen(true) : window.dispatchEvent(new Event(FOCUS_COMPOSER_EVENT)));
+  // Facebook-style: a video playing in the feed keeps playing (same second) in the post modal, and back again
+  const articleRef = useRef<HTMLElement>(null);
+  const feedVideos = () => Array.from(articleRef.current?.querySelectorAll<HTMLVideoElement>("video[src]") ?? []);
+  const openModal = () => {
+    for (const el of feedVideos()) leaveVideoState(el.getAttribute("src")!, { time: el.currentTime, playing: !el.paused && !el.ended });
+    setModalOpen(true);
+  };
+  const wasOpen = useRef(false);
+  useEffect(() => {
+    if (modalOpen) { wasOpen.current = true; return; }
+    if (!wasOpen.current) return;
+    wasOpen.current = false;
+    // Modal closed: continue in the feed from where the modal stopped
+    for (const el of feedVideos()) {
+      const st = takeVideoState(el.getAttribute("src")!);
+      if (!st) continue;
+      el.currentTime = st.time;
+      if (st.playing) void el.play().catch(() => {});
+    }
+  }, [modalOpen]);
+  const openComments = () => (v === "feed" ? openModal() : window.dispatchEvent(new Event(FOCUS_COMPOSER_EVENT)));
   const { user } = useAuth();
   const qc = useQueryClient();
   const router = useRouter();
@@ -174,6 +195,7 @@ export function PostCard({ post, linkToDetail, variant }: { post: Post; linkToDe
 
   return (
     <motion.article
+      ref={articleRef}
       layout
       initial={{ opacity: 0, y: 12 }}
       animate={{ opacity: 1, y: 0 }}
@@ -349,7 +371,7 @@ export function PostCard({ post, linkToDetail, variant }: { post: Post; linkToDe
         {post.isRemoved && <p className="mb-2 rounded-md bg-destructive/10 px-2 py-1 text-xs text-destructive">Removed by moderators</p>}
         {post.content &&
           (v === "feed" ? (
-            <button type="button" onClick={() => setModalOpen(true)} className="block w-full text-left">
+            <button type="button" onClick={openModal} className="block w-full text-left">
               <p className="text-[15px] leading-relaxed break-words whitespace-pre-wrap">{post.content}</p>
             </button>
           ) : (

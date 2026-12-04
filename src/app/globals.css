@@ -150,6 +150,16 @@
   html {
     @apply font-sans;
   }
+  /* Phones: never let a too-wide element widen the whole page (clip keeps position: sticky working) */
+  html, body {
+    overflow-x: clip;
+  }
+  /* A grid with no column setting gets ONE column that can shrink to the screen.
+     (The browser default sizes it to its widest content, which pushed phone layouts past 375px.)
+     Any grid-cols-* utility — including responsive ones like lg:grid-cols-[…] — overrides this. */
+  .grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
   h1, h2, h3, .font-heading {
     font-family: var(--font-display), var(--font-dm-sans), sans-serif;
     letter-spacing: -0.015em;
