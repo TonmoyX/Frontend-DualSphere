@@ -300,6 +300,18 @@ export function CallProvider({ children }: { children: ReactNode }) {
     };
   }, [user, finish, cleanup, phase]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // Stuck on "Connecting…"? Usually a network that blocks direct connections and no TURN relay got through.
+  useEffect(() => {
+    if (phase !== "connecting") return;
+    const t = setTimeout(() => {
+      toast.error("Couldn't connect the call", { description: "One of you may be on a network that blocks calls. Try Wi-Fi or mobile data, then call again." });
+      const c = callRef.current;
+      if (c?.callId) getSocket().emit("call:end", { callId: c.callId });
+      else finish("Couldn't connect");
+    }, 30_000);
+    return () => clearTimeout(t);
+  }, [phase, finish]);
+
   // Call timer
   useEffect(() => {
     if (phase !== "active") return;
