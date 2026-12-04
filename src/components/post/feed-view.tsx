@@ -2,7 +2,7 @@
 
 import { MailWarning, UsersRound } from "lucide-react";
 import { EmptyState } from "@/components/common/bits";
-import { Suspense } from "react";
+import { Suspense, useEffect, useState } from "react";
 import { FeedModeSwitch, useFeedMode } from "@/components/post/feed-mode-switch";
 import { toast } from "sonner";
 import { PostList } from "@/components/post/feed";
@@ -33,7 +33,29 @@ export function FeedView() {
 function FeedViewInner() {
   // Feed filter (URL ?mode=): left sidebar on large screens, a pill under the navbar on smaller ones
   const mode: FeedMode = useFeedMode();
-  const { user } = useAuth();
+  const { user, refetch } = useAuth();
+  const [resending, setResending] = useState(false);
+  const unverified = !!user && !user.isVerified;
+  // Verified in another tab (from the email link)? Re-check when the user comes back, so the banner goes away
+  useEffect(() => {
+    if (!unverified) return;
+    const onFocus = () => void refetch();
+    window.addEventListener("focus", onFocus);
+    return () => window.removeEventListener("focus", onFocus);
+  }, [unverified, refetch]);
+  const resend = () => {
+    setResending(true);
+    post<{ sent: boolean; alreadyVerified: boolean; to?: string }>("/auth/resend-verification")
+      .then((r) => {
+        if (r.alreadyVerified) { toast.success("Your email is already verified"); void refetch(); return; }
+        toast.success(`Verification email sent to ${r.to ?? "your inbox"}`, {
+          description: "It can take a minute. Check Spam and Promotions too — any link from the last 24 hours works.",
+          duration: 8000,
+        });
+      })
+      .catch((e) => toast.error(errorMessage(e)))
+      .finally(() => setResending(false));
+  };
   const { features } = useSettings();
   // Phones: the top bar slides away on scroll — the filter pill follows it up to the very top
   const barHidden = useHideOnScroll();
@@ -51,14 +73,15 @@ function FeedViewInner() {
           <div className="flex items-center gap-3 rounded-xl border border-warning/25 bg-warning/10 px-4 py-2.5 text-sm text-warning">
             <MailWarning className="size-4 shrink-0" />
             <span className="flex-1">
-              Verify your email{features.requireEmailVerification ? " to start posting" : ""}. Check your inbox.
+              Verify your email{features.requireEmailVerification ? " to start posting" : ""}. Check your inbox (and Spam).
             </span>
             <Button
               size="xs"
               variant="ghost"
-              onClick={() => post("/auth/resend-verification").then(() => toast.success("Verification email sent")).catch((e) => toast.error(errorMessage(e)))}
+              onClick={resend}
+              disabled={resending}
             >
-              Resend
+              {resending ? "Sending…" : "Resend"}
             </Button>
           </div>
         )}

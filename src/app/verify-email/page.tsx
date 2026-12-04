@@ -20,9 +20,10 @@ function Verify() {
   useEffect(() => {
     if (!token || ran.current) return;
     ran.current = true;
-    post("/auth/verify-email", { token })
-      .then(() => {
+    post<{ verified: boolean; already?: boolean }>("/auth/verify-email", { token })
+      .then((r) => {
         setState("ok");
+        setMsg(r.already ? "Your email was already verified — you're all set." : "Your email is verified. Welcome aboard!");
         refetch();
       })
       .catch((e) => {
@@ -35,7 +36,7 @@ function Verify() {
     <AuthCard title="Email verification">
       <div className="space-y-4 text-center">
         {state === "loading" && <Spinner className="mx-auto size-8" />}
-        {state === "ok" && <><CheckCircle2 className="mx-auto size-10 text-anon" /><p>Your email is verified. Welcome aboard!</p></>}
+        {state === "ok" && <><CheckCircle2 className="mx-auto size-10 text-anon" /><p>{msg || "Your email is verified. Welcome aboard!"}</p></>}
         {state === "error" && <><XCircle className="mx-auto size-10 text-destructive" /><p className="text-sm text-muted-foreground">{msg}</p></>}
         <Button asChild className="w-full"><Link href="/feed">Go to feed</Link></Button>
       </div>
