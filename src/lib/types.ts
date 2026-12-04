@@ -37,6 +37,12 @@ export interface Post {
   isShare?: boolean;
   /** Set when the author edited the text after posting. */
   editedAt?: string | null;
+  /** The author hid who liked it. */
+  hideLikes?: boolean;
+  /** You aren't the author and the likes are hidden: no count, no names. */
+  likesHidden?: boolean;
+  /** "Liked by <name> and N others" — someone other than you, friends first. */
+  likePreview?: { username: string; displayName: string } | null;
   /** Real views: distinct signed-in people (not the author) who saw it. */
   viewsCount?: number;
   /** Friends tagged in the post (identity posts only). */

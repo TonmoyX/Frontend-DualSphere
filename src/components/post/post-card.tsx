@@ -2,7 +2,7 @@
 
 import { useMutation, useQueryClient, type InfiniteData } from "@tanstack/react-query";
 import { AnimatePresence, motion } from "framer-motion";
-import { Bookmark, BookmarkCheck, Check, Clock, EyeOff, Flag, Heart, Link2, MessageCircle, Eye, MoreHorizontal, Pencil, Pin, UserRoundX, PinOff, Lock, Repeat2, ShieldX, Sparkles, TimerOff, Trash2, VenetianMask } from "lucide-react";
+import { Bookmark, BookmarkCheck, Check, Clock, EyeOff, Flag, Heart, Link2, MessageCircle, Eye, EyeClosed, MoreHorizontal, Pencil, Pin, UserRoundX, PinOff, Lock, Repeat2, ShieldX, Sparkles, TimerOff, Trash2, VenetianMask } from "lucide-react";
 import { GroupsIcon } from "@/components/common/groups-icon";
 import { LockedPostPanel } from "@/components/money/pay";
 import { CommunityRemoveDialog, useCommunityPage } from "@/components/community/community-context";
@@ -38,6 +38,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip
 import { useAuth } from "@/providers/auth-provider";
 import { FOCUS_COMPOSER_EVENT } from "./comment-thread";
 import { EditPostDialog } from "./edit-post-dialog";
+import { LikesDialog } from "./likes-dialog";
 import { TaggedLine } from "./tag-picker";
 import { MediaGrid } from "./media-grid";
 import { leaveVideoState, takeVideoState } from "@/components/common/video-player";
@@ -84,6 +85,13 @@ export function PostCard({ post, linkToDetail, variant }: { post: Post; linkToDe
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [modRemoveOpen, setModRemoveOpen] = useState(false);
   const [editOpen, setEditOpen] = useState(false);
+  const [likesOpen, setLikesOpen] = useState(false);
+  const setHideLikes = useMutation({
+    mutationFn: (hide: boolean) => patch(`/posts/${post.id}`, { hideLikes: hide }),
+    onMutate: (hide) => patchEverywhere((p) => ({ ...p, hideLikes: hide })),
+    onSuccess: (_r, hide) => toast.success(hide ? "Likes hidden — only you can see who liked this" : "Likes are visible to everyone again"),
+    onError: (e, hide) => { patchEverywhere((p) => ({ ...p, hideLikes: !hide })); toast.error(errorMessage(e)); },
+  });
   const anon = post.visibility === "anonymous";
   // On a community page, its mods get pin/remove (the API re-checks the role)
   const page = useCommunityPage();
@@ -123,10 +131,10 @@ export function PostCard({ post, linkToDetail, variant }: { post: Post; linkToDe
   const like = useMutation({
     mutationFn: () => apiPost<{ liked: boolean; likesCount: number }>(`/posts/${post.id}/like`),
     onMutate: () =>
-      patchEverywhere((p) => ({ ...p, likedByMe: !p.likedByMe, likesCount: p.likesCount + (p.likedByMe ? -1 : 1) })),
+      patchEverywhere((p) => ({ ...p, likedByMe: !p.likedByMe, likesCount: p.likesHidden ? 0 : p.likesCount + (p.likedByMe ? -1 : 1) })),
     onSuccess: (r) => patchEverywhere((p) => ({ ...p, likedByMe: r.liked, likesCount: r.likesCount })),
     onError: (e) => {
-      patchEverywhere((p) => ({ ...p, likedByMe: !p.likedByMe, likesCount: p.likesCount + (p.likedByMe ? -1 : 1) }));
+      patchEverywhere((p) => ({ ...p, likedByMe: !p.likedByMe, likesCount: p.likesHidden ? 0 : p.likesCount + (p.likedByMe ? -1 : 1) }));
       toast.error(errorMessage(e));
     },
   });
@@ -296,6 +304,15 @@ export function PostCard({ post, linkToDetail, variant }: { post: Post; linkToDe
                 </span>
               </DropdownMenuItem>
             )}
+            {post.isOwner && (
+              <DropdownMenuItem onClick={() => setHideLikes.mutate(!post.hideLikes)} className="items-start gap-2.5 py-2">
+                {post.hideLikes ? <Heart className="mt-0.5" /> : <EyeClosed className="mt-0.5" />}
+                <span>
+                  <span className="block font-medium">{post.hideLikes ? "Show likes" : "Hide likes"}</span>
+                  <span className="block text-xs text-muted-foreground">{post.hideLikes ? "Let everyone see who liked this" : "Only you will see who liked this"}</span>
+                </span>
+              </DropdownMenuItem>
+            )}
             {post.isOwner && !post.isShare && (
               <DropdownMenuSub>
                 <DropdownMenuSubTrigger className="gap-2">
@@ -409,14 +426,23 @@ export function PostCard({ post, linkToDetail, variant }: { post: Post; linkToDe
             <motion.span key={String(post.likedByMe)} initial={{ scale: 0.6 }} animate={{ scale: 1 }} transition={{ type: "spring", stiffness: 600, damping: 15 }}>
               <Heart className={cn("size-4", post.likedByMe && "fill-current")} />
             </motion.span>
-            <AnimatePresence mode="popLayout" initial={false}>
-              {post.likesCount > 0 && (
-                <motion.span key={post.likesCount} initial={{ y: -8, opacity: 0 }} animate={{ y: 0, opacity: 1 }} exit={{ y: 8, opacity: 0 }} className="tabular-nums">
-                  {compact(post.likesCount)}
-                </motion.span>
-              )}
-            </AnimatePresence>
           </button>
+          <AnimatePresence mode="popLayout" initial={false}>
+            {post.likesCount > 0 && !post.likesHidden && (
+              <motion.button
+                key={post.likesCount}
+                type="button"
+                onClick={() => setLikesOpen(true)}
+                initial={{ y: -8, opacity: 0 }}
+                animate={{ y: 0, opacity: 1 }}
+                exit={{ y: 8, opacity: 0 }}
+                className={cn("-ml-1.5 rounded-full px-1 py-1 tabular-nums hover:underline", post.likedByMe && "text-pink-400")}
+                aria-label={`See who liked this (${post.likesCount})`}
+              >
+                {compact(post.likesCount)}
+              </motion.button>
+            )}
+          </AnimatePresence>
           <button
             type="button"
             onClick={openComments}
@@ -439,9 +465,11 @@ export function PostCard({ post, linkToDetail, variant }: { post: Post; linkToDe
             </Tooltip>
           )}
         </div>
+        <LikedBy post={post} onOpen={() => setLikesOpen(true)} />
       </div>
 
       {v === "feed" && modalOpen && <PostModal post={post} open={modalOpen} onOpenChange={setModalOpen} />}
+      {likesOpen && <LikesDialog postId={post.id} count={post.likesCount} open={likesOpen} onOpenChange={setLikesOpen} />}
       {canCommunityModerate && <CommunityRemoveDialog slug={post.community!.slug} postId={post.id} open={modRemoveOpen} onOpenChange={setModRemoveOpen} />}
       {post.isOwner && (
         <EditPostDialog
@@ -471,5 +499,29 @@ export function PostCard({ post, linkToDetail, variant }: { post: Post; linkToDe
         </AlertDialogContent>
       </AlertDialog>
     </motion.article>
+  );
+}
+
+/** Instagram-style line: "Liked by rafi and 3 others" (friends first). Hidden posts show nothing to others. */
+function LikedBy({ post, onOpen }: { post: Post; onOpen: () => void }) {
+  if (post.likesHidden || post.likesCount <= 0) return null;
+  const preview = post.likePreview;
+  const first = preview ? preview.displayName : post.likedByMe ? "you" : null;
+  // Others besides the named person (if I liked it and someone else is named, I'm one of the "others")
+  const others = first ? post.likesCount - 1 : post.likesCount;
+  return (
+    <div className="mt-1 px-2.5 text-[13px] text-muted-foreground">
+      <button type="button" onClick={onOpen} className="text-left hover:underline">
+        {first ? (
+          <>
+            Liked by <b className="font-semibold text-foreground">{first}</b>
+            {others > 0 && <> and <b className="font-semibold text-foreground">{others === 1 && post.likedByMe && preview ? "you" : `${others.toLocaleString()} ${others === 1 ? "other" : "others"}`}</b></>}
+          </>
+        ) : (
+          <><b className="font-semibold text-foreground">{post.likesCount.toLocaleString()}</b> {post.likesCount === 1 ? "like" : "likes"}</>
+        )}
+      </button>
+      {post.isOwner && post.hideLikes && <span className="ml-1.5 text-xs">· Only you can see this</span>}
+    </div>
   );
 }

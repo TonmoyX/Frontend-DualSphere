@@ -33,7 +33,8 @@ export function RealtimeBridge() {
 
     // Partial updates: likes/comments/views counts, shares count, share policy, or edited text/media
     const onUpdate = ({ id, ...u }: { id: string } & Partial<Pick<Post, "likesCount" | "commentsCount" | "sharesCount" | "sharePolicy" | "content" | "editedAt" | "media" | "viewsCount">>) =>
-      patchPost(id, (p) => ({ ...p, ...Object.fromEntries(Object.entries(u).filter(([, v]) => v !== undefined)) }));
+      // A post whose author hid the likes never shows a count to others (live updates are broadcast to everyone)
+      patchPost(id, (p) => ({ ...p, ...Object.fromEntries(Object.entries(u).filter(([k, v]) => v !== undefined && !(k === "likesCount" && p.likesHidden))) }));
     const onRemoved = (u: { id: string }) => patchPost(u.id, () => null);
     const onNotification = () => qc.invalidateQueries({ queryKey: ["notifications"] });
     const onFriend = () => {
