@@ -2,7 +2,7 @@
 
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { createContext, useContext, useEffect, type ReactNode } from "react";
-import { get } from "@/lib/api";
+import { get, MAINTENANCE_EVENT } from "@/lib/api";
 import { getSocket } from "@/lib/socket";
 import type { PublicSettings } from "@/lib/types";
 
@@ -39,13 +39,27 @@ export function SettingsProvider({ children, initial }: { children: ReactNode; i
     queryFn: () => get<PublicSettings>("/settings/public"),
     initialData: initial ?? undefined,
     staleTime: 60_000,
+    // While the site is in maintenance, poll so the page reopens by itself even if the socket push is missed
+    refetchInterval: (q) => (q.state.data?.features.maintenanceMode ? 30_000 : false),
   });
 
   useEffect(() => {
     const s = getSocket();
     const onUpdate = (next: PublicSettings) => qc.setQueryData(["settings"], next);
     s.on("settings:update", onUpdate);
-    return () => void s.off("settings:update", onUpdate);
+    // Any API call refused with 503 MAINTENANCE (stale tab, missed socket event) switches to the maintenance screen now
+    const onMaintenance = (e: Event) => {
+      const message = (e as CustomEvent<string>).detail;
+      qc.setQueryData<PublicSettings>(["settings"], (prev) => {
+        const base = prev ?? FALLBACK_SETTINGS;
+        return { ...base, features: { ...base.features, maintenanceMode: true, maintenanceMessage: message || base.features.maintenanceMessage } };
+      });
+    };
+    window.addEventListener(MAINTENANCE_EVENT, onMaintenance);
+    return () => {
+      s.off("settings:update", onUpdate);
+      window.removeEventListener(MAINTENANCE_EVENT, onMaintenance);
+    };
   }, [qc]);
 
   return <Ctx.Provider value={data ?? FALLBACK_SETTINGS}>{children}</Ctx.Provider>;

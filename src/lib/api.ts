@@ -15,6 +15,8 @@ export class ApiError extends Error {
 }
 
 export const SUSPENDED_EVENT = "ds:suspended";
+/** Fired when the API answers 503 MAINTENANCE — the settings provider flips the site into its maintenance screen. */
+export const MAINTENANCE_EVENT = "ds:maintenance";
 
 /**
  * "ok" = new access token issued · "invalid" = the session is really over (sign in again)
@@ -59,6 +61,9 @@ export async function api<T = unknown>(path: string, opts: Opts = {}): Promise<T
     // Account suspended (possibly while browsing): the app swaps every page for the suspension screen
     if (res.status === 403 && data?.error?.code === "BANNED" && typeof window !== "undefined") {
       window.dispatchEvent(new Event(SUSPENDED_EVENT));
+    }
+    if (res.status === 503 && data?.error?.code === "MAINTENANCE" && typeof window !== "undefined") {
+      window.dispatchEvent(new CustomEvent(MAINTENANCE_EVENT, { detail: data.error.message }));
     }
     throw new ApiError(
       res.status,
