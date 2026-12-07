@@ -278,7 +278,47 @@ function SecurityTab({ user }: { user: SelfUser }) {
           <Button onClick={() => startMfa.mutate()} disabled={startMfa.isPending}>{startMfa.isPending ? <Spinner /> : <ShieldCheck />} Set up 2FA</Button>
         )}
       </Section>
+      <DeleteAccountSection />
     </div>
+  );
+}
+
+/** Permanent account deletion (re-enter the password). The app stores require this for apps with sign-up. */
+function DeleteAccountSection() {
+  const { setUser } = useAuth();
+  const router = useRouter();
+  const [open, setOpen] = useState(false);
+  const [password, setPassword] = useState("");
+  const remove = useMutation({
+    mutationFn: () => del<{ deleted: boolean }>("/account", { password }),
+    onSuccess: () => {
+      toast.success("Your account was deleted");
+      setUser(null);
+      router.replace("/");
+    },
+    onError: (e) => toast.error(errorMessage(e)),
+  });
+  return (
+    <Section title="Delete account" desc="Permanently delete your account, profile, posts (including anonymous ones), comments and messages. This can't be undone.">
+      {open ? (
+        <form
+          className="space-y-3"
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (password) remove.mutate();
+          }}
+        >
+          <Label htmlFor="delete-pw">Enter your password to confirm</Label>
+          <PasswordInput id="delete-pw" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="current-password" />
+          <div className="flex gap-2">
+            <Button type="submit" variant="destructive" disabled={!password || remove.isPending}>{remove.isPending && <Spinner />} Delete my account</Button>
+            <Button type="button" variant="ghost" onClick={() => { setOpen(false); setPassword(""); }}>Cancel</Button>
+          </div>
+        </form>
+      ) : (
+        <Button variant="destructive" onClick={() => setOpen(true)}>Delete account…</Button>
+      )}
+    </Section>
   );
 }
 
