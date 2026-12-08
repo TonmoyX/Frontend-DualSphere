@@ -119,6 +119,7 @@ export function CallProvider({ children }: { children: ReactNode }) {
   const startedAt = useRef(0);
   const screenTrack = useRef<MediaStreamTrack | null>(null);
   const screenStream = useRef<MediaStream | null>(null);
+  const callBox = useRef<HTMLDivElement>(null); // the call screen — my preview can be dragged anywhere inside it
   const audio = useCallAudio(useCallback(() => [remoteAudio.current], []));
   useEffect(() => setToneLoud(audio.mode === "speaker"), [audio.mode]);
   // Single source of truth for the active call (state for rendering, ref for event handlers)
@@ -520,6 +521,7 @@ export function CallProvider({ children }: { children: ReactNode }) {
       <AnimatePresence>
         {phase !== "idle" && phase !== "incoming" && call && (
           <motion.div
+            ref={callBox}
             key={mini ? "mini" : "full"}
             drag={mini}
             dragMomentum={false}
@@ -566,8 +568,11 @@ export function CallProvider({ children }: { children: ReactNode }) {
                 {/* My preview (camera, or the screen I'm sharing) */}
                 {showPreview && (
                   <motion.video
-                    drag
+                    drag={phase === "active"}
                     dragMomentum={false}
+                    dragConstraints={callBox}
+                    dragElastic={0}
+                    style={{ touchAction: "none" }}
                     ref={localEl}
                     autoPlay
                     playsInline
@@ -575,7 +580,7 @@ export function CallProvider({ children }: { children: ReactNode }) {
                     className={cn(
                       "absolute z-10 rounded-2xl border-2 border-white/20 bg-black shadow-2xl",
                       sharing ? "object-contain" : "object-cover [transform:scaleX(-1)]",
-                      phase === "active" ? "top-4 right-4 h-44 w-32 sm:h-56 sm:w-40" : "inset-0 size-full rounded-none border-0 opacity-40",
+                      phase === "active" ? "top-4 right-4 h-44 w-32 cursor-grab active:cursor-grabbing sm:h-56 sm:w-40" : "inset-0 size-full rounded-none border-0 opacity-40",
                     )}
                   />
                 )}
