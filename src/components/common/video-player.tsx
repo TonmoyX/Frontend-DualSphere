@@ -33,6 +33,9 @@ export function pauseAllVideos(opts: { keepDialogs?: boolean } = {}) {
  * feed and the post modal. The side that closes leaves {time, playing} here; the side that opens picks it up.
  */
 const handoff = new Map<string, { time: number; playing: boolean }>();
+
+/** Feed autoplay sound: off until the person unmutes a video, then on for the rest of the visit. */
+let feedSoundOn = false;
 export function leaveVideoState(src: string, state: { time: number; playing: boolean }) {
   handoff.set(src, state);
 }
@@ -121,14 +124,45 @@ export function VideoPlayer({ src, className, videoClassName, fill = false }: { 
     return () => window.removeEventListener("ds:video-play", onOther);
   }, []);
 
+  // ── Feed autoplay (Facebook-style): plays by itself once mostly on screen (muted until the person turns sound on),
+  // pauses when scrolled away. Paused by the person → stays paused until it leaves the screen and comes back.
+  // Not inside dialogs (the post modal continues the feed video instead) or in fullscreen.
+  const userPaused = useRef(false);
+  useEffect(() => {
+    const el = video.current;
+    const box = wrap.current;
+    if (!el || !box || el.closest("[role=dialog]") || typeof IntersectionObserver === "undefined") return;
+    const io = new IntersectionObserver(([e]) => {
+      if (document.fullscreenElement || document.visibilityState === "hidden") return;
+      if (e.intersectionRatio >= 0.6) {
+        if (userPaused.current || !el.paused || document.querySelector("[role=dialog] video")) return;
+        if (el.ended) el.currentTime = 0;
+        el.muted = !feedSoundOn;
+        void el.play().catch(() => {
+          // the browser blocked autoplay with sound → try muted
+          if (!el.muted) { el.muted = true; void el.play().catch(() => {}); }
+        });
+      } else if (e.intersectionRatio < 0.25) {
+        userPaused.current = false; // next time it's seen it plays again
+        if (!el.paused) el.pause();
+      }
+    }, { threshold: [0, 0.25, 0.6, 1] });
+    io.observe(box);
+    return () => io.disconnect();
+  }, []);
+
   const toggle = () => {
     const v = video.current;
     if (!v) return;
     if (menu) { setMenu(null); return; } // first click just closes the settings menu
     if (v.paused || v.ended) {
       if (v.ended) v.currentTime = 0;
+      userPaused.current = false;
       void v.play();
-    } else v.pause();
+    } else {
+      userPaused.current = true;
+      v.pause();
+    }
     poke();
   };
   const seekTo = (frac: number) => {
@@ -145,6 +179,7 @@ export function VideoPlayer({ src, className, videoClassName, fill = false }: { 
       v.muted = false;
       if (v.volume === 0) v.volume = 0.5;
     } else v.muted = true;
+    feedSoundOn = !v.muted; // sound on → the next auto-played feed videos start with sound too
   };
   const setVolume = (val: number) => {
     const v = video.current;
@@ -152,6 +187,7 @@ export function VideoPlayer({ src, className, videoClassName, fill = false }: { 
     const x = Math.round(Math.min(Math.max(val, 0), 1) * 100) / 100;
     v.volume = x;
     v.muted = x === 0;
+    feedSoundOn = x > 0;
     try { localStorage.setItem("ds-video-volume", String(x)); } catch {}
   };
   const volAt = (clientY: number) => {
