@@ -24,7 +24,7 @@ export const CATEGORY_LABELS: Record<VerificationCategory, string> = {
 /** Settings → Profile: apply for the verification badge, or see where your request stands. */
 export function VerificationSection({ displayName }: { displayName: string }) {
   const qc = useQueryClient();
-  const { data: s, isLoading } = useQuery({ queryKey: ["verification"], queryFn: () => get<VerificationStatus>("/account/verification") });
+  const { data: s, isLoading, isError } = useQuery({ queryKey: ["verification"], queryFn: () => get<VerificationStatus>("/account/verification"), retry: false });
   const [open, setOpen] = useState(false);
   const [fullName, setFullName] = useState(displayName);
   const [category, setCategory] = useState<VerificationCategory>("creator");
@@ -42,6 +42,7 @@ export function VerificationSection({ displayName }: { displayName: string }) {
   });
 
   const req = s?.request;
+  if (isError) return null; // API without verification requests yet
   return (
     <div className="rounded-2xl border bg-card p-5">
       <h2 className="flex items-center gap-1.5 font-semibold">Verification badge <VerifiedMark /></h2>

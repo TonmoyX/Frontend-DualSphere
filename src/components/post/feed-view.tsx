@@ -35,7 +35,7 @@ function FeedViewInner() {
   const mode: FeedMode = useFeedMode();
   const { user, refetch } = useAuth();
   const [resending, setResending] = useState(false);
-  const unverified = !!user && !user.emailVerified;
+  const unverified = !!user && !(user.emailVerified ?? user.isVerified); // older API: isVerified was the email flag
   // Verified in another tab (from the email link)? Re-check when the user comes back, so the banner goes away
   useEffect(() => {
     if (!unverified) return;

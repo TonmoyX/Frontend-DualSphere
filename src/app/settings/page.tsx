@@ -157,7 +157,7 @@ function ProfileTab({ user }: { user: SelfUser }) {
           </div>
           <div className="grid grid-cols-2 gap-3 text-sm">
             <div><Label className="text-muted-foreground">Username</Label><p className="mt-1">@{user.username}</p></div>
-            <div><Label className="text-muted-foreground">Email (private)</Label><p className="mt-1">{user.email} {user.emailVerified ? "✓" : "(unverified)"}</p></div>
+            <div><Label className="text-muted-foreground">Email (private)</Label><p className="mt-1">{user.email} {(user.emailVerified ?? user.isVerified) ? "✓" : "(unverified)"}</p></div>
           </div>
           <Button disabled={save.isPending}>{save.isPending && <Spinner />} Save changes</Button>
         </form>
