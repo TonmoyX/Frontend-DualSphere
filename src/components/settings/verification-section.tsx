@@ -91,6 +91,9 @@ export function VerificationSection({ displayName }: { displayName: string }) {
               <div className="space-y-1.5">
                 <Label htmlFor="v-why">Why should this account be verified?</Label>
                 <Textarea id="v-why" value={reason} onChange={(e) => setReason(e.target.value)} maxLength={1500} rows={4} placeholder="Who you are, what you do, why people look for you (at least 20 characters)" />
+                <p className={`text-right text-xs ${reason.trim().length >= 20 ? "text-muted-foreground" : "text-destructive"}`}>
+                  {reason.trim().length >= 20 ? `${reason.trim().length}/1500` : `At least 20 characters (${20 - reason.trim().length} more)`}
+                </p>
               </div>
               <div className="space-y-1.5">
                 <Label>Links that show who you are (optional)</Label>
