@@ -1,7 +1,7 @@
 "use client";
 
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { BellOff, Check, CheckCheck, Pin, PinOff, Plus, Search, Trash2, BellRing, Users } from "lucide-react";
+import { BellOff, Check, CheckCheck, Pin, PinOff, Plus, Search, Settings2, Trash2, BellRing, Users } from "lucide-react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useEffect, useState } from "react";
@@ -129,6 +129,9 @@ export function ConversationList() {
             className="h-10 w-full rounded-full bg-muted pr-3 pl-9 text-sm outline-none placeholder:text-muted-foreground focus:ring-2 focus:ring-primary/30"
           />
         </div>
+        <Link href="/settings?tab=chats" aria-label="Chat settings" title="Chat settings" className="grid size-10 shrink-0 place-items-center rounded-full bg-muted text-foreground transition-colors hover:bg-muted/70">
+          <Settings2 className="size-[18px]" />
+        </Link>
       </div>
 
       <div className="flex items-center gap-1 border-b px-3">

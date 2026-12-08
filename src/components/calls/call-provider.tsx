@@ -6,6 +6,7 @@ import { createContext, useCallback, useContext, useEffect, useRef, useState, ty
 import { toast } from "sonner";
 import { UserAvatar } from "@/components/common/bits";
 import { get } from "@/lib/api";
+import { getChatPrefs, startRingVibration } from "@/lib/chat-prefs";
 import { getSocket } from "@/lib/socket";
 import { cn } from "@/lib/utils";
 import { useAuth } from "@/providers/auth-provider";
@@ -27,17 +28,40 @@ export const useCall = () => useContext(CallCtx);
 // Only ONE ring/ringback can sound at a time across the whole app (1:1 + group calls). Starting a tone stops any
 // other, and every tone stops by itself after 60 s — so a lost stop() can never leave a phone ringing mid-call.
 let stopCurrentTone: (() => void) | null = null;
+let ringbackLoud = false;
+let setRingbackGain: ((loud: boolean) => void) | null = null;
+const ringbackLevel = (loud: boolean) => (loud ? 1 : 0.3);
+/** The call's earpiece / loudspeaker mode — the outgoing ringback follows it. */
+export function setToneLoud(loud: boolean) {
+  ringbackLoud = loud;
+  setRingbackGain?.(loud);
+}
 
 export function tone(pattern: "ring" | "ringback") {
   stopCurrentTone?.();
+  // Incoming ring follows Settings → Notifications (ringtone / vibration); the outgoing ringback always plays
+  const { callSound, callVibrate } = pattern === "ring" ? getChatPrefs() : { callSound: true, callVibrate: false };
+  const stopBuzz = callVibrate ? startRingVibration() : () => {};
+  if (!callSound) {
+    let done = false;
+    const stopSilent = () => { if (done) return; done = true; clearTimeout(silentMax); stopBuzz(); if (stopCurrentTone === stopSilent) stopCurrentTone = null; };
+    const silentMax = setTimeout(stopSilent, 60_000);
+    stopCurrentTone = stopSilent;
+    return stopSilent;
+  }
   const Ctx = window.AudioContext ?? (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
-  if (!Ctx) return () => {};
+  if (!Ctx) return stopBuzz;
   const ctx = new Ctx();
   let stopped = false;
+  // Outgoing "ringing…" is at ear level (earpiece mode) until the loudspeaker is turned on
+  const out = ctx.createGain();
+  out.gain.value = pattern === "ringback" ? ringbackLevel(ringbackLoud) : 1;
+  out.connect(ctx.destination);
+  if (pattern === "ringback") setRingbackGain = (loud) => { out.gain.value = ringbackLevel(loud); };
   const beep = (freqs: number[], ms: number) => {
     const gain = ctx.createGain();
     gain.gain.value = 0.06;
-    gain.connect(ctx.destination);
+    gain.connect(out);
     const oscs = freqs.map((f) => { const o = ctx.createOscillator(); o.frequency.value = f; o.connect(gain); o.start(); return o; });
     setTimeout(() => oscs.forEach((o) => o.stop()), ms);
   };
@@ -53,6 +77,8 @@ export function tone(pattern: "ring" | "ringback") {
     stopped = true;
     clearInterval(t);
     clearTimeout(maxTimer);
+    stopBuzz();
+    if (pattern === "ringback") setRingbackGain = null;
     ctx.close().catch(() => {});
     if (stopCurrentTone === stop) stopCurrentTone = null;
   };
@@ -94,6 +120,7 @@ export function CallProvider({ children }: { children: ReactNode }) {
   const screenTrack = useRef<MediaStreamTrack | null>(null);
   const screenStream = useRef<MediaStream | null>(null);
   const audio = useCallAudio(useCallback(() => [remoteAudio.current], []));
+  useEffect(() => setToneLoud(audio.mode === "speaker"), [audio.mode]);
   // Single source of truth for the active call (state for rendering, ref for event handlers)
   const updateCall = useCallback((next: CallInfo | null) => {
     callRef.current = next;

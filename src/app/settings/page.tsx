@@ -1,7 +1,7 @@
 "use client";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowLeft, Briefcase, Cake, Camera, Eye, GraduationCap, Heart, KeyRound, Laptop, LogOut, MapPin, Palette, ShieldCheck, ShieldOff, Smartphone, UserRound, X } from "lucide-react";
+import { ArrowLeft, Briefcase, Cake, Camera, Eye, GraduationCap, Heart, KeyRound, Laptop, LogOut, MapPin, MessageCircle, Palette, ShieldCheck, ShieldOff, Smartphone, UserRound, X } from "lucide-react";
 import { Switch } from "@/components/ui/switch";
 import { ThemePicker } from "@/components/common/theme-picker";
 import { AvatarUploadDialog, CoverUploadDialog } from "@/components/profile/avatar-upload-dialog";
@@ -21,6 +21,7 @@ import { del, errorMessage, get, post, put } from "@/lib/api";
 import type { BirthdayDisplay, SelfUser, Session } from "@/lib/types";
 import { formatBirthday } from "@/lib/utils";
 import { useAuth } from "@/providers/auth-provider";
+import { canVibrate, DEFAULT_CHAT_PREFS, messageAlert, setChatPrefs, useChatPrefs } from "@/lib/chat-prefs";
 import { VerificationSection } from "@/components/settings/verification-section";
 
 function Section({ title, desc, children }: { title: string; desc?: string; children: React.ReactNode }) {
@@ -324,17 +325,76 @@ function DeleteAccountSection() {
   );
 }
 
+function ChatsTab({ user }: { user: SelfUser }) {
+  const qc = useQueryClient();
+  const prefs = useChatPrefs();
+  const [vibrateOk, setVibrateOk] = useState(false);
+  useEffect(() => { const t = setTimeout(() => setVibrateOk(canVibrate()), 0); return () => clearTimeout(t); }, []);
+  const chat = useMutation({
+    mutationFn: (body: { readReceipts?: boolean; messagePrivacy?: "everyone" | "friends" }) => put<{ user: SelfUser }>("/users/me", body),
+    onSuccess: ({ user: u }) => { qc.setQueryData(["me"], u); toast.success("Chat privacy updated"); },
+    onError: (e) => toast.error(errorMessage(e)),
+  });
+  const row = (label: string, hint: string, checked: boolean, onChange: (v: boolean) => void, disabled = false) => (
+    <label className={`flex items-center justify-between gap-4 py-2.5 ${disabled ? "opacity-50" : ""}`}>
+      <span>
+        <span className="block text-sm font-medium">{label}</span>
+        <span className="block text-xs text-muted-foreground">{hint}</span>
+      </span>
+      <Switch checked={checked} disabled={disabled} onCheckedChange={onChange} />
+    </label>
+  );
+  const noVibe = vibrateOk ? "" : " (not supported on this device)";
+  return (
+    <div className="space-y-4">
+      <Section title="Message notifications" desc="Saved on this browser. Muted chats stay silent.">
+        <div className="divide-y">
+          {row("Sound", "Play a sound when a message arrives in another chat", prefs.msgSound, (v) => { setChatPrefs({ msgSound: v }); if (v) messageAlert(true, false); })}
+          {row("Vibration", "Vibrate for new messages" + noVibe, prefs.msgVibrate && vibrateOk, (v) => { setChatPrefs({ msgVibrate: v }); if (v) messageAlert(false, true); }, !vibrateOk)}
+          {row("In-app pop-ups", "Show a pop-up with the sender and the message", prefs.inApp, (v) => setChatPrefs({ inApp: v }))}
+        </div>
+      </Section>
+      <Section title="Calls" desc="How incoming voice and video calls ring on this browser. Calls start on the earpiece (ear-level volume) — tap the speaker button in a call for the loudspeaker.">
+        <div className="divide-y">
+          {row("Ringtone", "Ring for incoming calls", prefs.callSound, (v) => setChatPrefs({ callSound: v }))}
+          {row("Vibration", "Vibrate while a call is ringing" + noVibe, prefs.callVibrate && vibrateOk, (v) => setChatPrefs({ callVibrate: v }), !vibrateOk)}
+        </div>
+      </Section>
+      <Section title="Read receipts" desc="Let people see when you've read their messages. If you turn this off, you won't see their read receipts either.">
+        <label className="flex items-center justify-between gap-4">
+          <span className="text-sm">Send read receipts</span>
+          <Switch checked={user.readReceipts ?? true} onCheckedChange={(v) => chat.mutate({ readReceipts: v })} />
+        </label>
+      </Section>
+      <Section title="Who can message you" desc="With Friends, only your friends can start a new chat with you. Existing chats and groups aren't affected.">
+        <div className="grid grid-cols-2 gap-2">
+          {([["everyone", "Everyone", "Anyone can send you a message"], ["friends", "Friends", "Only your friends"]] as const).map(([v, label, hint]) => {
+            const active = (user.messagePrivacy ?? "everyone") === v;
+            return (
+              <button
+                key={v}
+                type="button"
+                onClick={() => !active && chat.mutate({ messagePrivacy: v })}
+                className={`rounded-xl border-2 p-3 text-left transition-colors ${active ? "border-primary bg-primary/5" : "border-transparent bg-muted/50 hover:border-border"}`}
+              >
+                <span className="block text-sm font-semibold">{label}</span>
+                <span className="block text-xs text-muted-foreground">{hint}</span>
+              </button>
+            );
+          })}
+        </div>
+      </Section>
+      <Button variant="ghost" className="text-destructive" onClick={() => setChatPrefs(DEFAULT_CHAT_PREFS)}>Reset sound settings</Button>
+    </div>
+  );
+}
+
 function PrivacyTab({ user }: { user: SelfUser }) {
   const qc = useQueryClient();
   const blocks = useQuery({ queryKey: ["blocks"], queryFn: () => get<{ blocks: { id: string; username: string; displayName: string; avatarUrl: string | null }[] }>("/blocks") });
   const activity = useMutation({
     mutationFn: (v: boolean) => put<{ user: SelfUser }>("/users/me", { showActivity: v }),
     onSuccess: ({ user: u }) => { qc.setQueryData(["me"], u); toast.success(u.showActivity ? "Activity status on" : "Activity status off"); },
-    onError: (e) => toast.error(errorMessage(e)),
-  });
-  const chat = useMutation({
-    mutationFn: (body: { readReceipts?: boolean; messagePrivacy?: "everyone" | "friends" }) => put<{ user: SelfUser }>("/users/me", body),
-    onSuccess: ({ user: u }) => { qc.setQueryData(["me"], u); toast.success("Chat privacy updated"); },
     onError: (e) => toast.error(errorMessage(e)),
   });
   const lock = useMutation({
@@ -422,30 +482,6 @@ function PrivacyTab({ user }: { user: SelfUser }) {
           <Switch checked={user.showActivity} onCheckedChange={(v) => activity.mutate(v)} />
         </label>
       </Section>
-      <Section title="Read receipts" desc="Let people see when you've read their messages. If you turn this off, you won't see their read receipts either.">
-        <label className="flex items-center justify-between gap-4">
-          <span className="text-sm">Send read receipts</span>
-          <Switch checked={user.readReceipts ?? true} onCheckedChange={(v) => chat.mutate({ readReceipts: v })} />
-        </label>
-      </Section>
-      <Section title="Who can message you" desc="With Friends, only your friends can start a new chat with you. Existing chats and groups aren't affected.">
-        <div className="grid grid-cols-2 gap-2">
-          {([["everyone", "Everyone", "Anyone can send you a message"], ["friends", "Friends", "Only your friends"]] as const).map(([v, label, hint]) => {
-            const active = (user.messagePrivacy ?? "everyone") === v;
-            return (
-              <button
-                key={v}
-                type="button"
-                onClick={() => !active && chat.mutate({ messagePrivacy: v })}
-                className={`rounded-xl border-2 p-3 text-left transition-colors ${active ? "border-primary bg-primary/5" : "border-transparent bg-muted/50 hover:border-border"}`}
-              >
-                <span className="block text-sm font-semibold">{label}</span>
-                <span className="block text-xs text-muted-foreground">{hint}</span>
-              </button>
-            );
-          })}
-        </div>
-      </Section>
       <Section title="Blocked accounts" desc="Blocked people can't message you or add you to groups. They aren't notified.">
         {blocks.isLoading && <Spinner />}
         {blocks.data?.blocks.length === 0 && <p className="text-sm text-muted-foreground">You haven&apos;t blocked anyone.</p>}
@@ -502,7 +538,7 @@ function SessionsTab() {
   );
 }
 
-const TABS = ["profile", "security", "privacy", "sessions", "appearance"] as const;
+const TABS = ["profile", "security", "privacy", "chats", "sessions", "appearance"] as const;
 
 export default function SettingsPage() {
   return <Suspense><SettingsInner /></Suspense>;
@@ -531,12 +567,14 @@ function SettingsInner() {
           <TabsTrigger value="profile"><UserRound /> Profile</TabsTrigger>
           <TabsTrigger value="security"><ShieldCheck /> Security</TabsTrigger>
           <TabsTrigger value="privacy"><Eye /> Privacy</TabsTrigger>
+          <TabsTrigger value="chats"><MessageCircle /> Chats</TabsTrigger>
           <TabsTrigger value="sessions"><Laptop /> Sessions</TabsTrigger>
           <TabsTrigger value="appearance"><Palette /> Appearance</TabsTrigger>
         </TabsList>
         <TabsContent value="profile"><ProfileTab user={user} /></TabsContent>
         <TabsContent value="security"><SecurityTab user={user} /></TabsContent>
         <TabsContent value="privacy"><PrivacyTab user={user} /></TabsContent>
+        <TabsContent value="chats"><ChatsTab user={user} /></TabsContent>
         <TabsContent value="sessions"><SessionsTab /></TabsContent>
         <TabsContent value="appearance">
           <Section title="Theme" desc="Choose how DualSphere looks on this device.">

@@ -5,6 +5,7 @@ import { format, isToday, isYesterday } from "date-fns";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef } from "react";
 import { toast } from "sonner";
+import { getChatPrefs, messageAlert } from "@/lib/chat-prefs";
 import { post } from "@/lib/api";
 import { getSocket } from "@/lib/socket";
 import type { ChatMessage, Conversation, MessagePage } from "@/lib/types";
@@ -150,6 +151,8 @@ export function useDmRealtime(myId: string | undefined) {
       if (!viewing && message.sender && message.sender.id !== myId && message.kind !== "system") {
         const conv = qc.getQueryData<Conversation>(dmKeys.conv(conversationId));
         if (conv?.muted) return;
+        if (message.kind !== "call") messageAlert(); // Settings → Chats: sound / vibration
+        if (!getChatPrefs().inApp) return;
         const body = message.kind === "heart" ? "❤️" : message.content || (message.media.length ? "Sent an attachment" : "");
         toast(message.sender.displayName, {
           description: body.length > 80 ? `${body.slice(0, 80)}…` : body,
