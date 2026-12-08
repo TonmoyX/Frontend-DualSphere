@@ -332,6 +332,11 @@ function PrivacyTab({ user }: { user: SelfUser }) {
     onSuccess: ({ user: u }) => { qc.setQueryData(["me"], u); toast.success(u.showActivity ? "Activity status on" : "Activity status off"); },
     onError: (e) => toast.error(errorMessage(e)),
   });
+  const chat = useMutation({
+    mutationFn: (body: { readReceipts?: boolean; messagePrivacy?: "everyone" | "friends" }) => put<{ user: SelfUser }>("/users/me", body),
+    onSuccess: ({ user: u }) => { qc.setQueryData(["me"], u); toast.success("Chat privacy updated"); },
+    onError: (e) => toast.error(errorMessage(e)),
+  });
   const lock = useMutation({
     mutationFn: (v: boolean) => put<{ user: SelfUser }>("/users/me", { profileLocked: v }),
     onSuccess: ({ user: u }) => { qc.setQueryData(["me"], u); qc.invalidateQueries({ queryKey: ["profile"] }); toast.success(u.profileLocked ? "Profile locked" : "Profile unlocked"); },
@@ -416,6 +421,30 @@ function PrivacyTab({ user }: { user: SelfUser }) {
           <span className="text-sm">Show activity status</span>
           <Switch checked={user.showActivity} onCheckedChange={(v) => activity.mutate(v)} />
         </label>
+      </Section>
+      <Section title="Read receipts" desc="Let people see when you've read their messages. If you turn this off, you won't see their read receipts either.">
+        <label className="flex items-center justify-between gap-4">
+          <span className="text-sm">Send read receipts</span>
+          <Switch checked={user.readReceipts ?? true} onCheckedChange={(v) => chat.mutate({ readReceipts: v })} />
+        </label>
+      </Section>
+      <Section title="Who can message you" desc="With Friends, only your friends can start a new chat with you. Existing chats and groups aren't affected.">
+        <div className="grid grid-cols-2 gap-2">
+          {([["everyone", "Everyone", "Anyone can send you a message"], ["friends", "Friends", "Only your friends"]] as const).map(([v, label, hint]) => {
+            const active = (user.messagePrivacy ?? "everyone") === v;
+            return (
+              <button
+                key={v}
+                type="button"
+                onClick={() => !active && chat.mutate({ messagePrivacy: v })}
+                className={`rounded-xl border-2 p-3 text-left transition-colors ${active ? "border-primary bg-primary/5" : "border-transparent bg-muted/50 hover:border-border"}`}
+              >
+                <span className="block text-sm font-semibold">{label}</span>
+                <span className="block text-xs text-muted-foreground">{hint}</span>
+              </button>
+            );
+          })}
+        </div>
       </Section>
       <Section title="Blocked accounts" desc="Blocked people can't message you or add you to groups. They aren't notified.">
         {blocks.isLoading && <Spinner />}
