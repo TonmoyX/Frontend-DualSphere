@@ -35,7 +35,7 @@ function FeedViewInner() {
   const mode: FeedMode = useFeedMode();
   const { user, refetch } = useAuth();
   const [resending, setResending] = useState(false);
-  const unverified = !!user && !user.isVerified;
+  const unverified = !!user && !user.emailVerified;
   // Verified in another tab (from the email link)? Re-check when the user comes back, so the banner goes away
   useEffect(() => {
     if (!unverified) return;
@@ -69,7 +69,7 @@ function FeedViewInner() {
       </aside>
 
       <div className="mx-auto w-full max-w-[760px] space-y-4">
-        {user && !user.isVerified && (
+        {unverified && (
           <div className="flex items-center gap-3 rounded-xl border border-warning/25 bg-warning/10 px-4 py-2.5 text-sm text-warning">
             <MailWarning className="size-4 shrink-0" />
             <span className="flex-1">

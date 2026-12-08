@@ -27,7 +27,6 @@ import { MessageBubble, type GroupPos, type Receipt } from "./message-bubble";
 import { DeleteMessageDialog, ForwardDialog } from "./message-dialogs";
 
 const GROUP_GAP = 5 * 60_000;
-const EDIT_WINDOW = 48 * 3600_000;
 
 function dayLabel(iso: string) {
   const d = new Date(iso);
@@ -66,7 +65,6 @@ export function Thread({ id }: { id: string }) {
   const [searchOpen, setSearchOpen] = useState(false);
   const [q, setQ] = useState("");
   const [hit, setHit] = useState(0);
-  const [now, setNow] = useState(() => Date.now());
 
   const convQ = useQuery({
     queryKey: dmKeys.conv(id),
@@ -92,11 +90,6 @@ export function Thread({ id }: { id: string }) {
   const newest = messages.at(-1);
   const typers = useTyping(id);
 
-  // Clock for the 48h edit window
-  useEffect(() => {
-    const t = setInterval(() => setNow(Date.now()), 60_000);
-    return () => clearInterval(t);
-  }, []);
 
   // ── scrolling ──
   useLayoutEffect(() => {
@@ -449,7 +442,7 @@ export function Thread({ id }: { id: string }) {
             const withNext = same(m, next);
             const pos: GroupPos = withPrev && withNext ? "middle" : withPrev ? "last" : withNext ? "first" : "single";
             const mine = m.sender?.id === myId;
-            const canEdit = mine && !m.unsent && !m.removed && !m.pending && (m.kind === "text" || m.kind === "media") && now - new Date(m.createdAt).getTime() < EDIT_WINDOW;
+            const canEdit = mine && !m.unsent && !m.removed && !m.pending && (m.kind === "text" || m.kind === "media");
             return (
               <Fragment key={m.id}>
                 {newDay && <DayChip label={dayLabel(m.createdAt)} />}

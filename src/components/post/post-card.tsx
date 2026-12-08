@@ -2,7 +2,7 @@
 
 import { useMutation, useQueryClient, type InfiniteData } from "@tanstack/react-query";
 import { AnimatePresence, motion } from "framer-motion";
-import { Bookmark, BookmarkCheck, Check, Clock, EyeOff, Flag, Heart, Link2, MessageCircle, Eye, EyeClosed, MoreHorizontal, Pencil, Pin, UserRoundX, PinOff, Lock, Repeat2, ShieldX, Sparkles, TimerOff, Trash2, VenetianMask } from "lucide-react";
+import { Bookmark, BookmarkCheck, Check, Clock, EyeOff, Flag, Heart, Link2, MessageCircle, Eye, EyeClosed, MoreHorizontal, Pencil, Pin, UserRoundX, PinOff, Lock, Repeat2, ShieldX, Sparkles, TimerOff, Trash2 } from "lucide-react";
 import { GroupsIcon } from "@/components/common/groups-icon";
 import { LockedPostPanel } from "@/components/money/pay";
 import { CommunityRemoveDialog, useCommunityPage } from "@/components/community/community-context";
@@ -228,9 +228,6 @@ export function PostCard({ post, linkToDetail, variant }: { post: Post; linkToDe
             {anon || !post.author ? (
               <>
                 <span className="font-semibold text-anon">Anonymous</span>
-                <span className="inline-flex items-center gap-1 rounded-md border border-anon/20 bg-anon/10 px-1.5 py-0.5 text-[11px] font-semibold text-anon">
-                  <VenetianMask className="size-3" /> Anon
-                </span>
                 {post.isShare && <span className="text-sm text-muted-foreground">shared a post</span>}
               </>
             ) : (
@@ -262,7 +259,6 @@ export function PostCard({ post, linkToDetail, variant }: { post: Post; linkToDe
                 · Edited
               </span>
             )}
-            {post.isOwner && anon && <span className="text-[11px] text-muted-foreground">(only you can see this is yours)</span>}
           </div>
           {(post.community && !onOwnCommunityPage) || post.isPinned || post.isPending || (post.access && post.access !== "public") ? (
             <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
