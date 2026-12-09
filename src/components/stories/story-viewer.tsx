@@ -12,6 +12,7 @@ import { pauseAllVideos } from "@/components/common/video-player";
 import { AnimatedEmoji } from "@/components/messages/animated-emoji";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { del, errorMessage, get, post } from "@/lib/api";
+import { markViewersChecked, useViewersCheckedAt, viewersCheckedAt } from "@/lib/story-viewers-seen";
 import type { StoryGroup } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
@@ -105,6 +106,7 @@ export function StoryViewer({ groups, start, onClose }: { groups: StoryGroup[]; 
     const b = btn.getBoundingClientRect();
     const key = ++burstKey.current;
     setBursts((cur) => [...cur, { key, emoji, x: b.left - row.left + b.width / 2 }]);
+    setMyReactions((m) => ({ ...m, [story.id]: emoji }));
     react.mutate({ id: story.id, emoji });
   };
   // Message: goes to the author's inbox with a preview of the story
@@ -123,6 +125,21 @@ export function StoryViewer({ groups, start, onClose }: { groups: StoryGroup[]; 
     queryFn: async () => (await get<{ viewers: { id: string; username: string; displayName: string; avatarUrl: string | null; reaction: string | null; viewedAt: string }[] }>(`/stories/${story!.id}/viewers`)).viewers,
     enabled: !!story && group.isMe, // also feeds the avatar stack in the footer
   });
+
+  // New viewers (not yet seen in the list) → a dot on the footer button and next to their name in the list.
+  // `seenUpTo` is taken when the list opens, so the dots stay while it's open; next time those people count as seen.
+  const checkedAt = useViewersCheckedAt(group?.isMe ? story?.id : undefined);
+  const hasNewViewers = !!viewers.data?.some((v) => Date.parse(v.viewedAt) > checkedAt);
+  const [seenUpTo, setSeenUpTo] = useState(0);
+  const openViewers = () => { if (story) setSeenUpTo(viewersCheckedAt(story.id)); setViewersOpen(true); };
+  useEffect(() => {
+    if (!viewersOpen || !story || !viewers.data?.length) return;
+    markViewersChecked(story.id, Math.max(...viewers.data.map((v) => Date.parse(v.viewedAt))));
+  }, [viewersOpen, story, viewers.data]);
+
+  // The reaction you gave (this visit, or earlier) stays highlighted
+  const [myReactions, setMyReactions] = useState<Record<string, string>>({});
+  const myReaction = story ? (myReactions[story.id] ?? story.myReaction ?? null) : null;
 
   if (!group || !story) return null;
 
@@ -226,16 +243,18 @@ export function StoryViewer({ groups, start, onClose }: { groups: StoryGroup[]; 
         {/* Footer */}
         <div className="relative z-10 bg-gradient-to-t from-black/70 to-transparent p-3">
           {group.isMe ? (
-            <button onClick={() => setViewersOpen(true)} className="flex items-center gap-2.5 rounded-full px-1 py-1 text-sm font-semibold text-white">
+            <button onClick={openViewers} className="flex items-center gap-2.5 rounded-full px-1 py-1 text-sm font-semibold text-white">
               {viewers.data && viewers.data.length > 0 && (
                 <span className="flex -space-x-2">
-                  {viewers.data.slice(0, 3).map((v) => (
-                    <UserAvatar key={v.id} src={v.avatarUrl} name={v.displayName} className="size-7 ring-2 ring-black" />
+                  {/* newest viewer first, in front */}
+                  {viewers.data.slice(0, 3).map((v, i) => (
+                    <UserAvatar key={v.id} src={v.avatarUrl} name={v.displayName} className="relative size-7 ring-2 ring-black" style={{ zIndex: 3 - i }} />
                   ))}
                 </span>
               )}
               <span className="flex items-center gap-1.5"><Eye className="size-4" /> {story.viewCount ?? 0} viewer{story.viewCount === 1 ? "" : "s"}</span>
               <ChevronDown className="size-4 rotate-180 opacity-70" />
+              {hasNewViewers && <span className="size-2.5 rounded-full bg-[#4f8cff]" aria-label="New viewers" />}
             </button>
           ) : (
             <div className="space-y-2.5">
@@ -247,8 +266,9 @@ export function StoryViewer({ groups, start, onClose }: { groups: StoryGroup[]; 
                     whileHover={{ scale: 1.2, y: -3 }}
                     whileTap={{ scale: 0.8 }}
                     onClick={(ev) => sendReaction(e, ev.currentTarget)}
-                    className="grid size-12 place-items-center rounded-full"
+                    className={cn("grid size-12 place-items-center rounded-full transition-colors", myReaction === e && "bg-white/20")}
                     aria-label={`React ${e}`}
+                    aria-pressed={myReaction === e}
                   >
                     <AnimatedEmoji emoji={e} size={34} still />
                   </motion.button>
@@ -344,7 +364,10 @@ export function StoryViewer({ groups, start, onClose }: { groups: StoryGroup[]; 
                         {v.reaction && <span className="absolute -right-1.5 -bottom-1.5 grid size-6 place-items-center rounded-full bg-[#242526]"><AnimatedEmoji emoji={v.reaction} size={18} /></span>}
                       </span>
                       <div className="min-w-0 flex-1">
-                        <p className="truncate text-[15px] font-semibold">{v.displayName}</p>
+                        <p className="flex items-center gap-2 text-[15px] font-semibold">
+                          <span className="truncate">{v.displayName}</span>
+                          {Date.parse(v.viewedAt) > seenUpTo && <span className="size-2.5 shrink-0 rounded-full bg-[#4f8cff]" aria-label="New" />}
+                        </p>
                         <p className="text-xs text-white/60">{formatDistanceToNowStrict(new Date(v.viewedAt))} ago</p>
                       </div>
                     </Link>
