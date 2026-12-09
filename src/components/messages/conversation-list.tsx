@@ -14,6 +14,7 @@ import { cn } from "@/lib/utils";
 import { useAuth } from "@/providers/auth-provider";
 import { ConversationAvatar } from "./chat-avatar";
 import { conversationName, dmKeys, listTime, useTyping } from "./dm";
+import { FriendsStrip } from "./friends-strip";
 import { NewMessageDialog } from "./new-message-dialog";
 
 /** Telegram-style chat row: name + time · preview + unread pill / ticks. Right-click for actions. */
@@ -133,6 +134,8 @@ export function ConversationList() {
           <Settings2 className="size-[18px]" />
         </Link>
       </div>
+
+      <FriendsStrip filter={q} />
 
       <div className="flex items-center gap-1 border-b px-3">
         {(["primary", "requests"] as const).map((f) => (
