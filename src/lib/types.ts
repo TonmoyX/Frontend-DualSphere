@@ -406,12 +406,14 @@ export interface CreatorPublic {
 
 // ── Verification badge (apply from Settings; staff review) ──
 export type VerificationCategory = "creator" | "public_figure" | "business" | "organization" | "journalist" | "other";
+export type VerificationDocumentType = "passport" | "national_id";
 export interface VerificationRequest {
   id: string;
   fullName: string;
   category: VerificationCategory;
   reason: string;
   links: string[];
+  documentType: VerificationDocumentType | null;
   status: "pending" | "approved" | "rejected";
   adminNote: string | null;
   createdAt: string;
@@ -420,6 +422,8 @@ export interface VerificationRequest {
 export interface VerificationStatus {
   isVerified: boolean;
   emailVerified: boolean;
+  /** false when the admin has turned off "Require verified email" */
+  emailRequired?: boolean;
   request: VerificationRequest | null;
   canApply: boolean;
   nextApplyAt: string | null;

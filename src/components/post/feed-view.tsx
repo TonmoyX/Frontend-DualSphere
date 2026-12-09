@@ -35,7 +35,9 @@ function FeedViewInner() {
   const mode: FeedMode = useFeedMode();
   const { user, refetch } = useAuth();
   const [resending, setResending] = useState(false);
-  const unverified = !!user && !(user.emailVerified ?? user.isVerified); // older API: isVerified was the email flag
+  const { features } = useSettings();
+  // Only while the admin requires verified emails (older API: isVerified was the email flag)
+  const unverified = features.requireEmailVerification && !!user && !(user.emailVerified ?? user.isVerified);
   // Verified in another tab (from the email link)? Re-check when the user comes back, so the banner goes away
   useEffect(() => {
     if (!unverified) return;
@@ -56,7 +58,6 @@ function FeedViewInner() {
       .catch((e) => toast.error(errorMessage(e)))
       .finally(() => setResending(false));
   };
-  const { features } = useSettings();
   // Phones: the top bar slides away on scroll — the filter pill follows it up to the very top
   const barHidden = useHideOnScroll();
 

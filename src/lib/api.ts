@@ -43,8 +43,12 @@ export async function api<T = unknown>(path: string, opts: Opts = {}): Promise<T
   const res = await fetch(`${API_URL}/api/v1${path}`, {
     ...rest,
     credentials: "include",
-    headers: { ...(body !== undefined ? { "Content-Type": "application/json" } : {}), ...headers },
-    body: body !== undefined ? JSON.stringify(body) : undefined,
+    // A Blob (e.g. an ID photo) goes as the raw body with its own type; anything else is JSON.
+    headers: {
+      ...(body instanceof Blob ? { "Content-Type": body.type || "application/octet-stream" } : body !== undefined ? { "Content-Type": "application/json" } : {}),
+      ...headers,
+    },
+    body: body instanceof Blob ? body : body !== undefined ? JSON.stringify(body) : undefined,
   });
 
   // Expired or missing access token: refresh once and retry. The access cookie is deleted by the browser when it
