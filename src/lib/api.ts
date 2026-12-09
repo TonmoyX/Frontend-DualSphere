@@ -25,12 +25,41 @@ export const MAINTENANCE_EVENT = "ds:maintenance";
 type RefreshResult = "ok" | "invalid" | "unreachable";
 let refreshing: Promise<RefreshResult> | null = null;
 
+/** fetch with a time limit, so a stuck request (server waking up, database hiccup) can't spin forever. */
+async function timedFetch(url: string, init: RequestInit = {}, ms = 20_000): Promise<Response> {
+  const ctrl = new AbortController();
+  const outer = init.signal;
+  const onAbort = () => ctrl.abort();
+  if (outer) { if (outer.aborted) ctrl.abort(); else outer.addEventListener("abort", onAbort); }
+  const timer = setTimeout(() => ctrl.abort(), ms);
+  try {
+    return await fetch(url, { ...init, signal: ctrl.signal });
+  } finally {
+    clearTimeout(timer);
+    outer?.removeEventListener("abort", onAbort);
+  }
+}
+
+async function doRefresh(): Promise<RefreshResult> {
+  try {
+    const r = await timedFetch(`${API_URL}/api/v1/auth/refresh`, { method: "POST", credentials: "include" });
+    if (r.ok) return "ok";
+    // Only our API's own "session over" answer signs out — not a proxy / edge error page that happens to be 401/403
+    const data = await r.json().catch(() => null);
+    return r.status === 401 && data?.error ? "invalid" : "unreachable";
+  } catch {
+    return "unreachable";
+  }
+}
+
 async function refreshSession(): Promise<RefreshResult> {
-  refreshing ??= fetch(`${API_URL}/api/v1/auth/refresh`, { method: "POST", credentials: "include" })
-    .then((r): RefreshResult => (r.ok ? "ok" : r.status === 401 || r.status === 403 ? "invalid" : "unreachable"))
-    .catch((): RefreshResult => "unreachable")
-    .finally(() => setTimeout(() => (refreshing = null), 0));
-  return refreshing;
+  // Several open tabs refresh one after another (Web Locks), each with the newest cookie — never two at once with
+  // the same refresh token
+  refreshing ??= (typeof navigator !== "undefined" && navigator.locks
+    ? navigator.locks.request("ds-auth-refresh", () => doRefresh()).then((r) => r)
+    : doRefresh()
+  ).finally(() => setTimeout(() => (refreshing = null), 0));
+  return refreshing as Promise<RefreshResult>;
 }
 
 // Auth endpoints answer 401 for wrong passwords etc. — never try to refresh on those.
@@ -40,7 +69,10 @@ type Opts = Omit<RequestInit, "body"> & { body?: unknown; retry?: boolean };
 
 export async function api<T = unknown>(path: string, opts: Opts = {}): Promise<T> {
   const { body, retry = true, headers, ...rest } = opts;
-  const res = await fetch(`${API_URL}/api/v1${path}`, {
+  const method = (rest.method ?? "GET").toUpperCase();
+  let res: Response;
+  try {
+    res = await timedFetch(`${API_URL}/api/v1${path}`, {
     ...rest,
     credentials: "include",
     // A Blob (e.g. an ID photo) goes as the raw body with its own type; anything else is JSON.
@@ -49,7 +81,11 @@ export async function api<T = unknown>(path: string, opts: Opts = {}): Promise<T
       ...headers,
     },
     body: body instanceof Blob ? body : body !== undefined ? JSON.stringify(body) : undefined,
-  });
+    }, body instanceof Blob ? 120_000 : method === "GET" ? 20_000 : 45_000);
+  } catch (e) {
+    if (rest.signal?.aborted) throw e; // cancelled by the caller
+    throw new ApiError(0, "NETWORK", "Can't reach DualSphere right now — check your connection and try again");
+  }
 
   // Expired or missing access token: refresh once and retry. The access cookie is deleted by the browser when it
   // expires (15 min), so a request can arrive with no token at all and get a plain 401 — refresh on ANY 401, not
