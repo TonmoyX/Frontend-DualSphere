@@ -130,6 +130,8 @@ export default function CommunitiesPage() {
   const [q, setQ] = useState("");
   const [term, setTerm] = useState("");
   const [createOpen, setCreateOpen] = useState(false);
+  /** Phones: Discover / Your communities pills (like the app); bigger screens show both sections */
+  const [tab, setTab] = useState<"discover" | "mine">("discover");
 
   // Debounced search
   useEffect(() => { const t = setTimeout(() => setTerm(q.trim()), 300); return () => clearTimeout(t); }, [q]);
@@ -144,8 +146,31 @@ export default function CommunitiesPage() {
   const list = discover.data?.pages.flatMap((p) => p.communities) ?? [];
 
   return (
-    <div className="mx-auto max-w-6xl px-4 py-6">
-      <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
+    <div className="mx-auto max-w-6xl px-4 py-6 max-sm:px-3 max-sm:pt-3">
+      {/* Phone header (same as the app): title, pills, search */}
+      <div className="sm:hidden">
+        <div className="flex items-center justify-between px-0.5">
+          <h1 className="font-sans text-2xl font-extrabold tracking-normal">Communities</h1>
+          <button type="button" onClick={() => (user ? setCreateOpen(true) : router.push("/login?next=/communities"))} aria-label="Create community" className="grid size-10 place-items-center rounded-full bg-muted active:bg-accent"><Plus className="size-5" /></button>
+        </div>
+        <div role="tablist" className="flex gap-2 py-2.5">
+          {([["discover", "Discover"], ["mine", "Your communities"]] as const).map(([v, label]) => (
+            <button key={v} type="button" role="tab" aria-selected={tab === v} onClick={() => setTab(v)}
+              className={cn("rounded-full px-3.5 py-2 text-[15px] font-semibold", tab === v ? "bg-primary/[0.12] text-primary" : "bg-muted")}>{label}{v === "mine" && mine.data?.communities.length ? ` · ${mine.data.communities.length}` : ""}</button>
+          ))}
+        </div>
+        {tab === "discover" && (
+          <div className="relative mb-2">
+            <Search className="pointer-events-none absolute top-1/2 left-3.5 size-[18px] -translate-y-1/2 text-muted-foreground" />
+            <input value={q} onChange={(e) => setQ(e.target.value)} maxLength={60} placeholder="Search communities" className="h-[42px] w-full rounded-full bg-muted pr-3 pl-10 text-[15px] outline-none focus:ring-2 focus:ring-primary/30" />
+          </div>
+        )}
+        {tab === "mine" && user && mine.data && mine.data.communities.length === 0 && (
+          <EmptyState icon={<UsersRound className="size-8" />} title="You haven't joined any communities" />
+        )}
+      </div>
+
+      <div className="mb-6 flex flex-wrap items-end justify-between gap-4 max-sm:hidden">
         <div>
           <h1 className="flex items-center gap-2 text-2xl font-bold"><GroupsIcon className="size-7 text-primary" /> Communities</h1>
           <p className="text-sm text-muted-foreground">Spaces with their own rules. Post as yourself or anonymously, where the community allows it.</p>
@@ -153,17 +178,17 @@ export default function CommunitiesPage() {
         <Button onClick={() => (user ? setCreateOpen(true) : router.push("/login?next=/communities"))}><Plus /> Create community</Button>
       </div>
 
-      {user && !!mine.data?.communities.length && !term && (
-        <section className="mb-8">
-          <h2 className="mb-3 text-lg font-semibold">Your communities</h2>
+      {user && !!mine.data?.communities.length && (!term || tab === "mine") && (
+        <section className={cn("mb-8", tab !== "mine" && "max-sm:hidden", term && "sm:hidden")}>
+          <h2 className="mb-3 text-lg font-semibold max-sm:hidden">Your communities</h2>
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
             {mine.data.communities.map((c) => <CommunityCard key={c.id} c={c} />)}
           </div>
         </section>
       )}
 
-      <section>
-        <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
+      <section className={cn(tab === "mine" && "max-sm:hidden")}>
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-3 max-sm:hidden">
           <h2 className="text-lg font-semibold">{term ? `Results for “${term}”` : "Discover"}</h2>
           <div className="relative w-full sm:w-72">
             <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />

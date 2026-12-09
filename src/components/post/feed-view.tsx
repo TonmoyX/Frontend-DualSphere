@@ -87,8 +87,8 @@ function FeedViewInner() {
           </div>
         )}
 
-        {/* Phones & tablets: the filter sits right under the navbar */}
-        <div className={cn("sticky top-14 z-20 -mx-4 bg-background/90 px-4 py-2 backdrop-blur transition-[top] duration-300 ease-out lg:hidden", barHidden && "max-sm:top-0")}>
+        {/* Tablets: the filter sits right under the navbar (phones: the gradient dot in the top bar, like the app) */}
+        <div className={cn("sticky top-14 z-20 -mx-4 bg-background/90 px-4 py-2 backdrop-blur transition-[top] duration-300 ease-out max-sm:hidden lg:hidden", barHidden && "max-sm:top-0")}>
           <FeedModeSwitch compact layoutId="feed-mode-mobile" />
         </div>
 

@@ -34,7 +34,8 @@ function Disk({ front = false }: { front?: boolean }) {
  * a lensed halo and a swirling accretion disk wrapping around it.
  * Static mark (no animation). `hideName` shows the icon alone (navbar); the name stays for screen readers.
  */
-export function Logo({ name = "DualSphere", className, hideName = false }: { name?: string; className?: string; hideName?: boolean }) {
+/** `phoneName`: the name shows on phones only (like the app's top bar); bigger screens show just the mark. */
+export function Logo({ name = "DualSphere", className, hideName = false, phoneName = false }: { name?: string; className?: string; hideName?: boolean; phoneName?: boolean }) {
   const split = /^(.+?)([A-Z][a-z]+)$/.exec(name); // "DualSphere" → "Dual" + glowing "Sphere"
   return (
     <Link href="/" aria-label={`${name} home`} className={cn("group flex items-center gap-2.5 font-heading text-lg font-bold", className)}>
@@ -56,10 +57,10 @@ export function Logo({ name = "DualSphere", className, hideName = false }: { nam
         <span aria-hidden className="relative z-[1] size-[46%] rounded-full bg-black shadow-[0_0_0_0.75px_rgba(255,247,224,0.95),0_0_5px_1px_rgba(253,186,116,0.85),inset_0_0_6px_rgba(0,0,0,1)]" />
         <Disk front />
       </span>
-      {hideName ? (
+      {hideName && !phoneName ? (
         <span className="sr-only">{name}</span>
       ) : (
-        <span>
+        <span className={cn(phoneName && "text-[19px] sm:sr-only")}>
           {split ? split[1] : name}
           {split && <span className="bg-gradient-to-r from-amber-400 via-orange-500 to-rose-500 bg-clip-text text-transparent">{split[2]}</span>}
         </span>

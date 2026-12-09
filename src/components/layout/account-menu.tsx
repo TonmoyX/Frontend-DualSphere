@@ -47,12 +47,8 @@ function SubHeader({ title, onBack }: { title: string; onBack: () => void }) {
 /** Facebook-style account menu: profile card, settings/help/display panels, report a problem, log out. */
 /** `placement="tab"`: opened from the mobile bottom bar (opens upward, no chevron badge). */
 export function AccountMenu({ placement = "header" }: { placement?: "header" | "tab" } = {}) {
-  const { user, logout } = useAuth();
-  const { site } = useSettings();
-  const router = useRouter();
-  const [theme, setTheme] = useTheme();
+  const { user } = useAuth();
   const [open, setOpen] = useState(false);
-  const [panel, setPanel] = useState<Panel>("main");
   const [reporting, setReporting] = useState(false);
 
   // ⌘B / Ctrl+B → Report a problem (like Facebook)
@@ -69,15 +65,7 @@ export function AccountMenu({ placement = "header" }: { placement?: "header" | "
   }, []);
 
   if (!user) return null;
-  const close = () => { setOpen(false); setTimeout(() => setPanel("main"), 200); };
-  const year = new Date().getFullYear();
-
-  const slide = {
-    initial: (dir: number) => ({ x: dir * 40, opacity: 0 }),
-    animate: { x: 0, opacity: 1 },
-    exit: (dir: number) => ({ x: -dir * 40, opacity: 0 }),
-  };
-  const dir = panel === "main" ? -1 : 1;
+  const close = () => setOpen(false);
 
   return (
     <>
@@ -96,7 +84,36 @@ export function AccountMenu({ placement = "header" }: { placement?: "header" | "
           sideOffset={placement === "tab" ? 14 : 8}
           className="max-h-[calc(100dvh-6rem)] w-[min(360px,calc(100vw-1rem))] overflow-y-auto p-2"
         >
-          <AnimatePresence mode="wait" custom={dir} initial={false}>
+          <AccountMenuPanels onDone={close} onReport={() => setReporting(true)} />
+        </PopoverContent>
+      </Popover>
+      <ReportProblemDialog open={reporting} onOpenChange={setReporting} />
+    </>
+  );
+}
+
+/**
+ * The menu itself: profile card, rows, and the settings / help / display panels. Used by the header popover and by
+ * the phone Menu page (the "You" tab, like the Android app). `onDone` runs after picking a link.
+ */
+export function AccountMenuPanels({ onDone, onReport }: { onDone?: () => void; onReport: () => void }) {
+  const { user, logout } = useAuth();
+  const { site } = useSettings();
+  const router = useRouter();
+  const [theme, setTheme] = useTheme();
+  const [panel, setPanel] = useState<Panel>("main");
+  if (!user) return null;
+  const close = () => { onDone?.(); setTimeout(() => setPanel("main"), 200); };
+  const setReporting = (v: boolean) => { if (v) onReport(); };
+  const year = new Date().getFullYear();
+  const slide = {
+    initial: (dir: number) => ({ x: dir * 40, opacity: 0 }),
+    animate: { x: 0, opacity: 1 },
+    exit: (dir: number) => ({ x: -dir * 40, opacity: 0 }),
+  };
+  const dir = panel === "main" ? -1 : 1;
+  return (
+      <AnimatePresence mode="wait" custom={dir} initial={false}>
             <motion.div key={panel} custom={dir} variants={slide} initial="initial" animate="animate" exit="exit" transition={{ duration: 0.15 }}>
               {panel === "main" && (
                 <>
@@ -185,9 +202,5 @@ export function AccountMenu({ placement = "header" }: { placement?: "header" | "
               )}
             </motion.div>
           </AnimatePresence>
-        </PopoverContent>
-      </Popover>
-      <ReportProblemDialog open={reporting} onOpenChange={setReporting} />
-    </>
   );
 }

@@ -1,12 +1,13 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
-import { Bell, Clapperboard, Home, Search, Send, Users } from "lucide-react";
+import { Bell, CircleUserRound, Clapperboard, Home, Search, Send, Users, UsersRound } from "lucide-react";
 import { GroupsIcon } from "@/components/common/groups-icon";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useState, type ComponentType } from "react";
-import { Logo } from "@/components/common/bits";
+import { useState, type ComponentType, type ReactNode } from "react";
+import { Logo, UserAvatar } from "@/components/common/bits";
+import { FeedModeDot } from "@/components/post/feed-mode-switch";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
@@ -99,12 +100,14 @@ export function Navbar() {
         "glass sticky top-0 z-40 border-b transition-transform duration-300 ease-out",
         // Mobile: slides away while scrolling down, back on scroll up
         hidden && "max-sm:-translate-y-full",
+        // Phone Reels are full screen (like the app): no top bar
+        pathname.startsWith("/reels") && "max-sm:hidden",
       )}
     >
       <div className="flex h-14 items-center gap-2 px-3 sm:px-4 lg:px-6">
         {/* Left: logo (+ search on bigger screens). Equal flex with the right side keeps the middle truly centred. */}
         <div className="flex min-w-0 flex-1 items-center gap-3">
-          <Logo name={settings.site.name} hideName className="shrink-0" />
+          <Logo name={settings.site.name} hideName phoneName className="shrink-0 max-sm:gap-1.5" />
           <form
             className="relative hidden w-full max-w-64 min-w-0 lg:block"
             onSubmit={(e) => {
@@ -135,6 +138,8 @@ export function Navbar() {
           </Link>
           {user && settings.features.messagingEnabled && navLink("/messages", "Messages", Send, counts.messages)}
           {user && navLink("/notifications", "Notifications", Bell, counts.notifications, "max-sm:hidden")}
+          {/* Phones, on the feed: the feed filter dot (like the app) */}
+          {(pathname === "/" || pathname === "/feed") && user && <FeedModeDot className="sm:hidden" />}
 
           {!loading && !user && (
             <div className="ml-1 flex items-center gap-1.5 sm:ml-2 sm:gap-2">
@@ -149,50 +154,59 @@ export function Navbar() {
   );
 }
 
-/** Phone-only bottom tab bar (Facebook-style). Hides on scroll down, returns on scroll up. Not shown in chats. */
+/**
+ * Phone-only bottom tab bar — the same floating, rounded water-drop glass bar as the Android app:
+ * Home · Reels · Friends · Communities · Notifications · You. "You" opens the Menu page. Slides away on scroll down,
+ * back on scroll up. Not shown in chats. Dark glass over Reels.
+ */
 export function MobileTabBar() {
   const { user } = useAuth();
   const pathname = usePathname();
   const counts = useNavCounts();
   const hidden = useHideOnScroll();
   if (!user || pathname.startsWith("/messages")) return null;
+  const overVideo = pathname.startsWith("/reels");
 
-  const tab = (href: string, label: string, Icon: IconType, badge?: number) => {
+  const tab = (href: string, label: string, icon: (active: boolean) => ReactNode, badge?: number) => {
     const active = isActive(href, pathname);
     return (
       <Link
         key={href}
         href={href}
+        role="tab"
+        aria-selected={active}
         aria-label={badge ? `${label} (${badge} new)` : label}
         aria-current={active ? "page" : undefined}
-        className={cn("relative grid h-full flex-1 place-items-center text-muted-foreground transition-colors", active && "text-primary")}
+        className={cn("grid h-full flex-1 place-items-center", overVideo ? "text-white" : "text-foreground dark:text-white")}
       >
-        <span className={cn("relative grid size-11 place-items-center rounded-full", active && "bg-primary/10")}>
-          <Icon className="size-6" strokeWidth={active ? 2.4 : 2} />
+        <span className={cn("relative grid size-[46px] place-items-center rounded-full border border-transparent transition-colors", active && "border-primary/40 bg-primary/20")}>
+          {icon(active)}
           <Badge n={badge} />
         </span>
       </Link>
     );
   };
+  const ic = (Icon: IconType) => function TabIcon(active: boolean) { return <Icon className="size-[25px]" strokeWidth={active ? 2.5 : 2} />; };
 
   return (
     <nav
       aria-label="Main"
+      role="tablist"
       className={cn(
-        "glass fixed inset-x-0 bottom-0 z-40 border-t pb-[env(safe-area-inset-bottom)] transition-transform duration-300 ease-out sm:hidden",
-        hidden && "translate-y-full",
+        "glass-drop fixed inset-x-3 bottom-[max(env(safe-area-inset-bottom),4px)] z-40 flex h-[62px] items-stretch rounded-full px-1 transition-transform duration-300 ease-out sm:hidden",
+        overVideo && "glass-dark",
+        hidden && "translate-y-[calc(100%+env(safe-area-inset-bottom)+24px)]",
       )}
     >
-      <div className="flex h-14 items-stretch">
-        {tab("/", "Home", Home)}
-        {tab("/reels", "Reels", Clapperboard)}
-        {tab("/friends", "Friends", Users, counts.friendRequests)}
-        {tab("/communities", "Communities", GroupsIcon)}
-        {tab("/notifications", "Notifications", Bell, counts.notifications)}
-        <div className="grid flex-1 place-items-center">
-          <AccountMenu placement="tab" />
-        </div>
-      </div>
+      {tab("/", "Home", ic(Home))}
+      {tab("/reels", "Reels", ic(Clapperboard))}
+      {tab("/friends", "Friends", ic(Users), counts.friendRequests)}
+      {tab("/communities", "Communities", ic(UsersRound))}
+      {tab("/notifications", "Notifications", ic(Bell), counts.notifications)}
+      {tab("/menu", "Your account", (active) => user.avatarUrl ? (
+        // their photo, the same size as the other icons, with a thin ring in the icon colour
+        <span className={cn("rounded-full border-current", active ? "border-2" : "border-[1.5px]")}><UserAvatar src={user.avatarUrl} name={user.displayName} className="size-6" /></span>
+      ) : <CircleUserRound className="size-[25px]" strokeWidth={active ? 2.5 : 2} />)}
     </nav>
   );
 }

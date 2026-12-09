@@ -14,16 +14,16 @@ import { cn } from "@/lib/utils";
 import { useAuth } from "@/providers/auth-provider";
 
 const ICON = {
-  like: { Icon: Heart, cls: "text-pink-400 bg-pink-400/10", text: "liked your post" },
-  comment: { Icon: MessageCircle, cls: "text-identity bg-identity/10", text: "commented on your post" },
-  reply: { Icon: MessageSquareReply, cls: "text-cyan-400 bg-cyan-400/10", text: "replied to your comment" },
-  security: { Icon: ShieldAlert, cls: "text-warning bg-warning/10", text: "" },
-  moderation: { Icon: Gavel, cls: "text-destructive bg-destructive/10", text: "" },
-  system: { Icon: Bell, cls: "text-muted-foreground bg-muted", text: "" },
-  friend_request: { Icon: UserPlus, cls: "text-primary bg-primary/10", text: "sent you a friend request" },
-  share: { Icon: Send, cls: "text-emerald-500 bg-emerald-500/10", text: "shared your post" },
-  friend_accept: { Icon: UserCheck, cls: "text-anon bg-anon/10", text: "accepted your friend request" },
-  tag: { Icon: Tag, cls: "text-sky-500 bg-sky-500/10", text: "tagged you in a post" },
+  like: { Icon: Heart, solid: "#ec4899", cls: "text-pink-400 bg-pink-400/10", text: "liked your post" },
+  comment: { Icon: MessageCircle, solid: "#3b82f6", cls: "text-identity bg-identity/10", text: "commented on your post" },
+  reply: { Icon: MessageSquareReply, solid: "#3b82f6", cls: "text-cyan-400 bg-cyan-400/10", text: "replied to your comment" },
+  security: { Icon: ShieldAlert, solid: "#f59e0b", cls: "text-warning bg-warning/10", text: "" },
+  moderation: { Icon: Gavel, solid: "#ef4444", cls: "text-destructive bg-destructive/10", text: "" },
+  system: { Icon: Bell, solid: "#64748b", cls: "text-muted-foreground bg-muted", text: "" },
+  friend_request: { Icon: UserPlus, solid: "#5b52f0", cls: "text-primary bg-primary/10", text: "sent you a friend request" },
+  share: { Icon: Send, solid: "#10b981", cls: "text-emerald-500 bg-emerald-500/10", text: "shared your post" },
+  friend_accept: { Icon: UserCheck, solid: "#5b52f0", cls: "text-anon bg-anon/10", text: "accepted your friend request" },
+  tag: { Icon: Tag, solid: "#8b5cf6", cls: "text-sky-500 bg-sky-500/10", text: "tagged you in a post" },
 };
 
 /** Activity on YOUR anonymous posts reads as "…your anonymous post" (visible only to you). */
@@ -78,10 +78,10 @@ export default function NotificationsPage() {
   const items = q.data?.pages.flatMap((p) => p.items) ?? [];
 
   return (
-    <div className="mx-auto max-w-2xl px-4 py-6">
-      <div className="mb-4 flex items-center justify-between">
-        <h1 className="text-2xl font-bold">Notifications</h1>
-        <Button variant="ghost" size="sm" onClick={() => markAll.mutate()} disabled={!items.some((i) => !i.read)}>
+    <div className="mx-auto max-w-2xl px-4 py-6 max-sm:px-0 max-sm:pt-3">
+      <div className="mb-4 flex items-center justify-between max-sm:mb-1.5 max-sm:px-3.5">
+        <h1 className="text-2xl font-bold max-sm:font-extrabold">Notifications</h1>
+        <Button variant="ghost" size="sm" onClick={() => markAll.mutate()} disabled={!items.some((i) => !i.read)} className="max-sm:px-0 max-sm:text-[15px] max-sm:text-primary max-sm:hover:bg-transparent max-sm:disabled:hidden">
           <CheckCheck /> Mark all read
         </Button>
       </div>
@@ -89,15 +89,37 @@ export default function NotificationsPage() {
       {!q.isLoading && items.length === 0 && (
         <EmptyState icon={<Bell className="size-8" />} title="You're all caught up">Likes, comments and replies on your identity posts show up here.</EmptyState>
       )}
-      <div className="space-y-2">
+      <div className="space-y-2 max-sm:space-y-0">
         {items.map((n, i) => {
           const meta = ICON[n.type] ?? ICON.system;
+          const who = n.actorAnon ? "Anonymous" : n.actor?.displayName;
+          const what = n.message ?? (n.onAnonymousPost ? ANON_TEXT[n.type] ?? meta.text : meta.text);
+          // Phones: flat rows like the app — big avatar with a coloured type badge, tinted while unread
+          const phone = (
+            <div className={cn("flex gap-3 px-3.5 py-2.5 active:bg-accent sm:hidden", !n.read && "bg-primary/[0.06]")}>
+              <div className="relative shrink-0">
+                {n.actorAnon || !n.actor ? <AnonAvatar className="size-[52px]" /> : <UserAvatar src={n.actor.avatarUrl} name={n.actor.displayName} className="size-[52px]" />}
+                <span className="absolute -right-[3px] -bottom-[3px] grid size-6 place-items-center rounded-full border-2 border-background text-white" style={{ background: meta.solid }}>
+                  <meta.Icon className={cn("size-3", n.type === "like" && "fill-white")} />
+                </span>
+              </div>
+              <div className="min-w-0 flex-1">
+                <p className={cn("text-[15px] leading-snug", !n.read && "font-semibold")}>{who ? `${who} ` : ""}{what}</p>
+                {n.postExcerpt && <p className="mt-0.5 truncate text-[13px] text-muted-foreground">“{n.postExcerpt}”</p>}
+                <p className="mt-0.5 flex items-center gap-1.5 text-xs font-semibold">
+                  <TimeAgo date={n.createdAt} className={n.read ? "font-semibold" : "font-semibold text-primary"} />
+                  {n.onAnonymousPost && <span className="inline-flex items-center gap-1 font-normal text-anon"><VenetianMask className="size-3" /> your anonymous post</span>}
+                </p>
+              </div>
+              {!n.read && <span className="size-2.5 shrink-0 self-center rounded-full bg-primary" />}
+            </div>
+          );
           const body = (
-            <motion.div
+            <>{phone}<motion.div
               initial={{ opacity: 0, y: 6 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ delay: Math.min(i * 0.02, 0.3) }}
-              className={cn("flex gap-3 rounded-xl border p-3 transition-colors hover:bg-accent/40", !n.read && "border-primary/25 bg-primary/5")}
+              className={cn("flex gap-3 rounded-xl border p-3 transition-colors hover:bg-accent/40 max-sm:hidden", !n.read && "border-primary/25 bg-primary/5")}
             >
               <div className={cn("grid size-9 shrink-0 place-items-center rounded-full", meta.cls)}><meta.Icon className="size-4" /></div>
               <div className="min-w-0 flex-1 text-sm">
@@ -124,7 +146,7 @@ export default function NotificationsPage() {
                 <TimeAgo date={n.createdAt} />
               </div>
               {!n.read && <span className="mt-1.5 size-2 shrink-0 rounded-full bg-primary" />}
-            </motion.div>
+            </motion.div></>
           );
           const href = n.postId ? `/post/${n.postId}` : n.type === "friend_request" ? "/friends?tab=requests" : n.type === "friend_accept" && n.actor ? `/profile/${n.actor.username}` : null;
           return href ? (

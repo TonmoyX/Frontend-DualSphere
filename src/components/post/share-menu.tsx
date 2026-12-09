@@ -31,7 +31,8 @@ export function prependPost(qc: QueryClient, p: Post, username?: string) {
 }
 
 /** Share button: Share now · Share with a caption · Send in Messages · Copy link. */
-export function ShareButton({ post }: { post: Post }) {
+/** `reel`: the big white button on the phone Reels pager (icon over the count, like the app). */
+export function ShareButton({ post, reel = false }: { post: Post; reel?: boolean }) {
   const { user } = useAuth();
   const router = useRouter();
   const qc = useQueryClient();
@@ -59,10 +60,12 @@ export function ShareButton({ post }: { post: Post }) {
     <>
       <DropdownMenu>
         <DropdownMenuTrigger
-          className="flex items-center gap-1.5 rounded-full px-2.5 py-1 outline-none transition-colors hover:bg-emerald-500/10 hover:text-emerald-500 data-[state=open]:bg-emerald-500/10 data-[state=open]:text-emerald-500"
+          className={reel
+            ? "flex flex-col items-center gap-1 text-[13px] font-bold text-white outline-none"
+            : "flex items-center gap-1.5 rounded-full px-2.5 py-1 outline-none transition-colors hover:bg-emerald-500/10 hover:text-emerald-500 data-[state=open]:bg-emerald-500/10 data-[state=open]:text-emerald-500"}
           aria-label="Share"
         >
-          <Send className="size-4" />
+          <Send className={reel ? "mr-0.5 size-[29px] drop-shadow" : "size-4"} />
           {count > 0 && <span className="tabular-nums">{compact(count)}</span>}
         </DropdownMenuTrigger>
         <DropdownMenuContent align="start" className="w-64">

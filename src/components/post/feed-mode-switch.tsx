@@ -1,8 +1,9 @@
 "use client";
 
 import { motion } from "framer-motion";
-import { Layers, UserRound, VenetianMask } from "lucide-react";
-import type { ComponentType } from "react";
+import { Check, Layers, UserRound, Users, VenetianMask } from "lucide-react";
+import { useState, type ComponentType } from "react";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { GroupsIcon } from "@/components/common/groups-icon";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import type { FeedMode } from "@/lib/types";
@@ -121,5 +122,62 @@ export function FeedModeSwitch({ className, compact = false, vertical = false, l
         );
       })}
     </div>
+  );
+}
+
+const DOT: Record<FeedMode, { grad: string; Icon: IconType }> = {
+  all: { grad: "from-violet-600 via-fuchsia-500 to-pink-500", Icon: Layers },
+  identity: { grad: "from-sky-400 via-blue-500 to-indigo-600", Icon: UserRound },
+  anonymous: { grad: "from-amber-400 via-orange-500 to-rose-500", Icon: VenetianMask },
+  communities: { grad: "from-emerald-400 via-teal-500 to-cyan-600", Icon: Users },
+};
+
+/**
+ * Phone feed filter in the top bar, right of Messages (same as the Android app): a small gradient dot showing the
+ * chosen feed. Tapping it drops down the four feeds in a glass menu under the bar.
+ */
+export function FeedModeDot({ className }: { className?: string }) {
+  const router = useRouter();
+  const pathname = usePathname();
+  const mode = useFeedMode();
+  const { user } = useAuth();
+  const [open, setOpen] = useState(false);
+  const options = user ? OPTIONS : OPTIONS.filter((o) => o.v !== "communities");
+  const cur = options.find((o) => o.v === mode) ?? options[0]!;
+  const D = DOT[cur.v];
+  const go = (v: FeedMode) => {
+    setOpen(false);
+    router.replace(v === "all" ? pathname : `${pathname}?mode=${v}`, { scroll: false });
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  };
+  return (
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger aria-label={`Feed: ${cur.label}. Change feed`} className={cn("grid size-11 shrink-0 place-items-center rounded-full outline-none active:scale-90 transition-transform", className)}>
+        <span className={cn("grid size-8 place-items-center rounded-full bg-gradient-to-br text-white shadow-[0_2px_8px_rgba(124,58,237,0.35)]", D.grad)}>
+          <D.Icon className="size-[17px]" strokeWidth={2.5} />
+        </span>
+      </PopoverTrigger>
+      <PopoverContent align="end" sideOffset={6} className="glass-drop w-[236px] rounded-[22px] bg-card/85 p-1.5 text-foreground backdrop-blur-2xl dark:bg-card/85">
+        <div role="menu" aria-label="Feed">
+          {options.map((o) => {
+            const active = o.v === mode;
+            const d = DOT[o.v];
+            return (
+              <button key={o.v} type="button" role="menuitemradio" aria-checked={active} onClick={() => go(o.v)}
+                className={cn("flex w-full items-center gap-2.5 rounded-2xl px-2 py-2 text-left transition-colors", active ? "bg-foreground/[0.08]" : "hover:bg-foreground/[0.05]")}>
+                <span className={cn("grid size-[34px] shrink-0 place-items-center rounded-full", active ? cn("bg-gradient-to-br text-white", d.grad) : cn(o.tint, o.icon))}>
+                  <d.Icon className="size-[17px]" strokeWidth={2.4} />
+                </span>
+                <span className="min-w-0 flex-1">
+                  <span className="block text-sm font-bold">{o.label}</span>
+                  <span className="block truncate text-xs text-muted-foreground">{o.hint}</span>
+                </span>
+                {active && <Check className="size-4 text-primary" />}
+              </button>
+            );
+          })}
+        </div>
+      </PopoverContent>
+    </Popover>
   );
 }

@@ -19,6 +19,28 @@ function Result() {
   const params = useSearchParams();
   const paymentId = params.get("payment") ?? "";
   const outcome = params.get("outcome");
+  if (params.get("app") === "1") return <BackToApp paymentId={paymentId} outcome={outcome} />;
+  return <WebResult paymentId={paymentId} outcome={outcome} />;
+}
+
+/** Checkout started in the Android app: hand the buyer straight back to it (the app confirms the payment itself). */
+function BackToApp({ paymentId, outcome }: { paymentId: string; outcome: string | null }) {
+  const id = /^[0-9a-f-]{36}$/i.test(paymentId) ? paymentId : "";
+  const link = `dualsphere://checkout?payment=${id}&outcome=${encodeURIComponent(outcome ?? "")}`;
+  useEffect(() => { window.location.href = link; }, [link]);
+  return (
+    <div className="mx-auto grid min-h-[60vh] max-w-md place-items-center px-4 py-12 text-center">
+      <div className="w-full rounded-2xl border bg-card p-8">
+        {outcome === "canceled" ? <XCircle className="mx-auto mb-3 size-12 text-muted-foreground" /> : <CheckCircle2 className="mx-auto mb-3 size-12 text-emerald-500" />}
+        <h1 className="text-xl font-bold">{outcome === "canceled" ? "Payment cancelled" : "Payment finished"}</h1>
+        <p className="mt-1 text-sm text-muted-foreground">Go back to the DualSphere app to see the result.</p>
+        <Button asChild className="mt-6 w-full"><a href={link}>Open the DualSphere app</a></Button>
+      </div>
+    </div>
+  );
+}
+
+function WebResult({ paymentId, outcome }: { paymentId: string; outcome: string | null }) {
   const [p, setP] = useState<PaymentStatus | null>(null);
   const [gaveUp, setGaveUp] = useState(false);
 
