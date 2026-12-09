@@ -268,7 +268,7 @@ export function Composer({
                     className="grid aspect-square place-items-center rounded-lg transition-transform hover:scale-110 hover:bg-accent"
                     aria-label={e}
                   >
-                    <AnimatedEmoji emoji={e} size={28} />
+                    <AnimatedEmoji emoji={e} size={28} still />
                   </button>
                 ))}
               </div>

@@ -271,7 +271,7 @@ function CommentComposer({ postId, replyTo, onCancelReply, anonAuthor = false }:
               <div className="grid max-h-56 grid-cols-8 gap-0.5 overflow-y-auto">
                 {EMOJI_PICKER.map((e) => (
                   <button key={e} onClick={() => { setText((t) => t + e); ta.current?.focus(); }} className="grid aspect-square place-items-center rounded-lg hover:bg-accent" aria-label={e}>
-                    <AnimatedEmoji emoji={e} size={26} />
+                    <AnimatedEmoji emoji={e} size={26} still />
                   </button>
                 ))}
               </div>

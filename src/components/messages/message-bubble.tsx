@@ -321,7 +321,7 @@ export function MessageBubble(p: Props) {
                   className={cn("grid size-7 place-items-center rounded-full transition-transform hover:scale-125", myReaction === e && "bg-primary/20")}
                   aria-label={`React ${e}`}
                 >
-                  <AnimatedEmoji emoji={e} size={22} />
+                  <AnimatedEmoji emoji={e} size={22} still />
                 </button>
               ))}
             </div>

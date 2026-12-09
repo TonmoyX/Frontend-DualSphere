@@ -250,7 +250,7 @@ export function StoryViewer({ groups, start, onClose }: { groups: StoryGroup[]; 
                     className="grid size-12 place-items-center rounded-full"
                     aria-label={`React ${e}`}
                   >
-                    <AnimatedEmoji emoji={e} size={34} />
+                    <AnimatedEmoji emoji={e} size={34} still />
                   </motion.button>
                 ))}
                 {/* The tapped emoji floats up a little and fades away */}
