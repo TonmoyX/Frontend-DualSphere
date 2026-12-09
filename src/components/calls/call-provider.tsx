@@ -96,7 +96,9 @@ const fmt = (s: number) => `${String(Math.floor(s / 60)).padStart(2, "0")}:${Str
 
 export function CallProvider({ children }: { children: ReactNode }) {
   const { user } = useAuth();
-  const [phase, setPhase] = useState<Phase>("idle");
+  const [phase, setPhaseState] = useState<Phase>("idle");
+  const phaseRef = useRef<Phase>("idle");
+  const setPhase = useCallback((p: Phase) => { phaseRef.current = p; setPhaseState(p); }, []);
   const [call, setCall] = useState<CallInfo | null>(null);
   const [muted, setMuted] = useState(false);
   const [cameraOn, setCameraOn] = useState(false);
@@ -159,7 +161,7 @@ export function CallProvider({ children }: { children: ReactNode }) {
     setEndText(text);
     setPhase("ended");
     setTimeout(() => { setPhase("idle"); updateCall(null); setElapsed(0); }, 1600);
-  }, [cleanup, updateCall]);
+  }, [cleanup, updateCall, setPhase]);
 
   const signal = (data: unknown) => {
     const c = callRef.current;
@@ -215,19 +217,27 @@ export function CallProvider({ children }: { children: ReactNode }) {
   const startCall = useCallback(async (conversationId: string, peer: Peer, kind: Kind) => {
     if (callRef.current) return toast.info("You're already in a call");
     if (!navigator.mediaDevices?.getUserMedia) return toast.error("Calls aren't supported in this browser");
+    const attempt: CallInfo = { callId: null, conversationId, peer, kind, direction: "out" };
+    // Hung up while we were still getting the mic / waiting for the server → this attempt is over
+    const cancelled = () => callRef.current !== attempt || phaseRef.current !== "outgoing";
     try {
-      updateCall({ callId: null, conversationId, peer, kind, direction: "out" });
+      updateCall(attempt);
       audio.startFor(kind);
       setPhase("outgoing");
       startedAt.current = 0;
-      await getMedia(kind);
+      const media = await getMedia(kind);
+      if (cancelled()) {
+        media.getTracks().forEach((t) => t.stop());
+        if (local.current === media) { local.current = null; setCameraOn(false); }
+        return;
+      }
       const r = await new Promise<{ callId?: string; error?: string }>((res) => getSocket().emit("call:invite", { conversationId, kind }, res));
+      if (cancelled()) { if (r.callId) getSocket().emit("call:end", { callId: r.callId }); return; }
       if (r.error || !r.callId) { finish(r.error ?? "Call failed"); return; }
-      const current = callRef.current as CallInfo | null;
-      if (current) updateCall({ ...current, callId: r.callId });
+      updateCall({ ...attempt, callId: r.callId });
       stopTone.current = tone("ringback");
     } catch (e) {
-      finish(e instanceof Error && e.name === "NotAllowedError" ? "Microphone/camera permission denied" : "Couldn't start the call");
+      if (!cancelled()) finish(e instanceof Error && e.name === "NotAllowedError" ? "Microphone/camera permission denied" : "Couldn't start the call");
     }
   }, [finish, updateCall]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -251,10 +261,13 @@ export function CallProvider({ children }: { children: ReactNode }) {
     if (c?.callId) getSocket().emit("call:reject", { callId: c.callId });
     finish("Call declined");
   };
+  // The red button always works right away: tell the server, but don't wait for its answer (the connection may be
+  // reconnecting, or the server may have restarted and forgotten the call) — end it here too.
   const hangUp = () => {
     const c = callRef.current;
-    if (c?.callId) getSocket().emit("call:end", { callId: c.callId });
-    else finish("Call cancelled");
+    if (!c || phaseRef.current === "ended" || phaseRef.current === "idle") return;
+    if (c.callId) getSocket().emit("call:end", { callId: c.callId });
+    finish(phaseRef.current === "active" ? `Call ended · ${fmt(Math.floor((Date.now() - startedAt.current) / 1000))}` : "Call cancelled");
   };
 
   // ── in-call controls ──
@@ -401,7 +414,7 @@ export function CallProvider({ children }: { children: ReactNode }) {
       }
     };
     const onEnded = ({ callId, reason, duration }: { callId: string; reason: string; duration: number }) => {
-      if (callRef.current?.callId !== callId) return;
+      if (callRef.current?.callId !== callId || phaseRef.current === "ended") return; // already ended here (hung up)
       const out = callRef.current.direction === "out";
       finish(
         reason === "ended" ? `Call ended · ${fmt(duration)}`
@@ -427,6 +440,18 @@ export function CallProvider({ children }: { children: ReactNode }) {
       s.off("call:handled", onHandled);
     };
   }, [user, finish, cleanup, phase]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Ringing out but the server never says how it ended (e.g. it restarted) → stop after a minute
+  useEffect(() => {
+    if (phase !== "outgoing") return;
+    const t = setTimeout(() => {
+      if (phaseRef.current !== "outgoing") return;
+      const c = callRef.current;
+      if (c?.callId) getSocket().emit("call:end", { callId: c.callId });
+      finish("No answer");
+    }, 60_000);
+    return () => clearTimeout(t);
+  }, [phase, finish]);
 
   // Stuck on "Connecting…"? Usually a network that blocks direct connections and no TURN relay got through.
   useEffect(() => {
