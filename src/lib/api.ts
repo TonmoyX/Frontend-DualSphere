@@ -122,6 +122,33 @@ export const put = <T>(path: string, body?: unknown) => api<T>(path, { method: "
 export const patch = <T>(path: string, body?: unknown) => api<T>(path, { method: "PATCH", body: body ?? {} });
 export const del = <T>(path: string, body?: unknown) => api<T>(path, { method: "DELETE", body });
 
+/**
+ * POST that returns the raw Response for reading a stream (e.g. the AI assistant's server-sent events). Same
+ * cookie auth and one refresh-and-retry as `api`; errors are thrown as ApiError like everywhere else.
+ */
+export async function postStream(path: string, body: unknown, signal?: AbortSignal, retry = true): Promise<Response> {
+  let res: Response;
+  try {
+    res = await fetch(`${API_URL}/api/v1${path}`, {
+      method: "POST", credentials: "include", signal,
+      headers: { "Content-Type": "application/json", Accept: "text/event-stream" },
+      body: JSON.stringify(body),
+    });
+  } catch (e) {
+    if (signal?.aborted) throw e;
+    throw new ApiError(0, "NETWORK", "Can't reach DualSphere right now — check your connection and try again");
+  }
+  if (retry && (res.headers.get("x-auth-expired") === "1" || res.status === 401)) {
+    const r = await refreshSession();
+    if (r === "ok") return postStream(path, body, signal, false);
+  }
+  if (!res.ok) {
+    const data = await res.json().catch(() => null);
+    throw new ApiError(res.status, data?.error?.code ?? "HTTP_ERROR", data?.error?.message ?? `Request failed (${res.status})`);
+  }
+  return res;
+}
+
 /** Keeps the session warm so access tokens rarely expire mid-use. */
 export async function refreshNow() {
   return (await refreshSession()) === "ok";

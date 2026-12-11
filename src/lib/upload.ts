@@ -2,7 +2,7 @@
 
 import { post } from "./api";
 
-type Purpose = "post" | "avatar" | "cover" | "message" | "story" | "community" | "ad" | "group";
+type Purpose = "post" | "avatar" | "cover" | "message" | "story" | "community" | "ad" | "group" | "ai";
 type VariantName = "md" | "sd" | "poster";
 
 interface Target {
@@ -45,6 +45,7 @@ interface Prepared {
 /** Largest side of the main file, per use. Profile/group pictures never show bigger than this. */
 const MAX_SIDE: Record<Purpose, number> = {
   post: 2048, message: 2048, story: 2048, ad: 2048, cover: 2048, community: 2048, avatar: 1080, group: 1080,
+  ai: 1600, // pictures for the AI: plenty for it to read text in them, small enough to send quickly
 };
 /** Feed-size copy: what the feed shows; the main file is loaded only when the photo is opened. */
 const MD_SIDE = 1080;

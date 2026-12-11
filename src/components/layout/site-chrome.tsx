@@ -88,6 +88,9 @@ export function SiteChrome({ children }: { children: ReactNode }) {
     return <Maintenance message={settings.features.maintenanceMessage} />;
   }
 
+  // Chats (messages, AI) fill the screen: no bottom tab bar, no pull-down
+  const fullScreen = pathname.startsWith("/messages") || pathname.startsWith("/ai");
+
   // Auth screens (logged-out home, /login, /signup) get a clean, navbar-free layout
   const bare = (pathname === "/" && !user) || pathname === "/login" || pathname === "/signup";
   if (bare) {
@@ -105,8 +108,8 @@ export function SiteChrome({ children }: { children: ReactNode }) {
       <Navbar />
       {/* The navbar stays put; pulling down at the top makes only the page sink a little.
           Phones: room at the bottom so the tab bar never covers content (chats have no tab bar). */}
-      <main className={cn("flex-1", user && !pathname.startsWith("/messages") && "max-sm:pb-[calc(76px+env(safe-area-inset-bottom))]")}>
-        <ElasticPull disabled={pathname.startsWith("/messages")}>{children}</ElasticPull>
+      <main className={cn("flex-1", user && !fullScreen && "max-sm:pb-[calc(76px+env(safe-area-inset-bottom))]")}>
+        <ElasticPull disabled={fullScreen}>{children}</ElasticPull>
       </main>
       <MobileTabBar />
     </div>

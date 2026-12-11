@@ -14,6 +14,7 @@ import { errorMessage, get, post } from "@/lib/api";
 import type { FeedPage, Post, PostTag, SharePolicy, Visibility } from "@/lib/types";
 import { TaggedLine, TagPicker } from "./tag-picker";
 import { SharePolicyPicker } from "./share-policy";
+import { AnonCheck } from "./anon-check";
 import { pickedFileError, uploadMedia, type UploadedMedia } from "@/lib/upload";
 import { cn, toMinor } from "@/lib/utils";
 import { useAuth } from "@/providers/auth-provider";
@@ -329,6 +330,8 @@ export function PostComposer({ defaultMode = "identity", community, onPosted }: 
             {anon && tags.length > 0 && (
               <p className="mb-3 rounded-lg bg-muted px-3 py-2 text-xs text-muted-foreground">Tags are removed from anonymous posts so no one can work out who wrote it.</p>
             )}
+
+            {anon && content.trim().length > 0 && <AnonCheck text={content} onUse={setContent} />}
 
             <AnimatePresence>
               {anon && (

@@ -136,6 +136,7 @@ export function Navbar() {
           <Link href="/search" className="grid size-11 shrink-0 place-items-center rounded-full text-muted-foreground hover:bg-accent sm:hidden" aria-label="Search">
             <Search className="size-6" />
           </Link>
+          {user && settings.ai?.enabled && <AiButton active={pathname.startsWith("/ai")} />}
           {user && settings.features.messagingEnabled && navLink("/messages", "Messages", Send, counts.messages)}
           {user && navLink("/notifications", "Notifications", Bell, counts.notifications, "max-sm:hidden")}
           {/* Phones, on the feed: the feed filter dot (like the app) */}
@@ -164,7 +165,7 @@ export function MobileTabBar() {
   const pathname = usePathname();
   const counts = useNavCounts();
   const hidden = useHideOnScroll();
-  if (!user || pathname.startsWith("/messages")) return null;
+  if (!user || pathname.startsWith("/messages") || pathname.startsWith("/ai")) return null;
   const overVideo = pathname.startsWith("/reels");
 
   const tab = (href: string, label: string, icon: (active: boolean) => ReactNode, badge?: number) => {
@@ -208,5 +209,29 @@ export function MobileTabBar() {
         <span className={cn("rounded-full border-current", active ? "border-2" : "border-[1.5px]")}><UserAvatar src={user.avatarUrl} name={user.displayName} className="size-6" /></span>
       ) : <CircleUserRound className="size-[25px]" strokeWidth={active ? 2.5 : 2} />)}
     </nav>
+  );
+}
+
+/** "AI" in a glossy gradient circle, left of Messages — opens the DualSphere AI assistant. */
+function AiButton({ active }: { active: boolean }) {
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <Link href="/ai" aria-label="DualSphere AI" aria-current={active ? "page" : undefined} className="group grid size-11 shrink-0 place-items-center rounded-full">
+          <span
+            className={cn(
+              "relative grid size-9 place-items-center overflow-hidden rounded-full bg-[conic-gradient(from_200deg,#6366f1,#a855f7,#ec4899,#f59e0b,#6366f1)] text-[13px] font-extrabold tracking-wide text-white",
+              "shadow-[0_4px_14px_-2px_rgba(168,85,247,0.6),inset_0_1px_1px_rgba(255,255,255,0.5),inset_0_-2px_4px_rgba(0,0,0,0.25)] transition-transform duration-200 group-hover:scale-105 group-active:scale-95",
+              active && "ring-2 ring-primary/60 ring-offset-2 ring-offset-background",
+            )}
+          >
+            {/* glossy highlight */}
+            <span aria-hidden className="pointer-events-none absolute inset-x-1 top-0.5 h-1/2 rounded-full bg-gradient-to-b from-white/60 to-white/0" />
+            <span className="relative drop-shadow-[0_1px_1px_rgba(0,0,0,0.35)]">AI</span>
+          </span>
+        </Link>
+      </TooltipTrigger>
+      <TooltipContent>DualSphere AI</TooltipContent>
+    </Tooltip>
   );
 }

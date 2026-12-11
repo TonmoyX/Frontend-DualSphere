@@ -3,7 +3,7 @@
 import { AnimatePresence, motion } from "framer-motion";
 import {
   Bookmark, ChevronLeft, ChevronRight, CircleHelp, FileText, KeyRound, Laptop, LifeBuoy, Lock, LogOut, MessageSquareWarning, Moon, Settings,
-  ScrollText, Shield, ShieldCheck, UserRound, Megaphone, Sparkles, Wallet } from "lucide-react";
+  ScrollText, Shield, ShieldCheck, UserRound, Megaphone, Sparkles, Wallet, Bot } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState, type ReactNode } from "react";
@@ -98,7 +98,7 @@ export function AccountMenu({ placement = "header" }: { placement?: "header" | "
  */
 export function AccountMenuPanels({ onDone, onReport }: { onDone?: () => void; onReport: () => void }) {
   const { user, logout } = useAuth();
-  const { site } = useSettings();
+  const { site, ai } = useSettings();
   const router = useRouter();
   const [theme, setTheme] = useTheme();
   const [panel, setPanel] = useState<Panel>("main");
@@ -141,6 +141,7 @@ export function AccountMenuPanels({ onDone, onReport }: { onDone?: () => void; o
                     </Link>
                   </div>
 
+                  {ai?.enabled && <Row icon={<Bot />} label="DualSphere AI" hint="Chat, write, translate" href="/ai" onClick={close} />}
                   <Row icon={<Bookmark />} label="Saved" hint="Posts you've saved" href="/saved" onClick={close} />
                   <Row icon={<Sparkles />} label="Creator studio" hint="Memberships, tips, paid posts" href="/creator" onClick={close} />
                   <Row icon={<Wallet />} label="Wallet" hint="Earnings, payouts, ad balance" href="/wallet" onClick={close} />

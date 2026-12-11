@@ -248,6 +248,9 @@ export interface PublicSettings {
     maxVideoMb: number;
     anonAccountAgeHours: number;
   };
+  /** AI assistant (chat + anonymity check); absent on older servers */
+  /** The AI assistant (admin → Settings → AI); missing on older APIs. */
+  ai?: { enabled: boolean; perDay?: number; images?: boolean; maxImages?: number; voice?: boolean; anonCheck?: boolean };
 }
 
 // ── Direct messages ──
