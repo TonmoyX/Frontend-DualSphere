@@ -9,7 +9,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { errorMessage } from "@/lib/api";
 import { getSocket } from "@/lib/socket";
 import type { ChatMessage } from "@/lib/types";
-import { uploadMedia, type UploadedMedia } from "@/lib/upload";
+import { pickedFileError, uploadMedia, type UploadedMedia } from "@/lib/upload";
 import { cn } from "@/lib/utils";
 import { useSettings } from "@/providers/settings-provider";
 import { AnimatedEmoji, EMOJI_PICKER } from "./animated-emoji";
@@ -122,8 +122,8 @@ export function Composer({
     for (const file of Array.from(list).slice(0, 10 - files.length)) {
       const video = file.type.startsWith("video/");
       if (video && !features.videoUploadsEnabled) { toast.error("Video uploads are disabled"); continue; }
-      const max = video ? limits.maxVideoMb : limits.maxImageMb;
-      if (file.size > max * 1024 * 1024) { toast.error(`${file.name} is over ${max} MB`); continue; }
+      const tooBig = pickedFileError(file, limits);
+      if (tooBig) { toast.error(tooBig); continue; }
       const key = crypto.randomUUID();
       setFiles((f) => [...f, { key, file, preview: URL.createObjectURL(file), progress: 0 }]);
       uploadMedia(file, "message", (progress) => setFiles((f) => f.map((x) => (x.key === key ? { ...x, progress } : x))))

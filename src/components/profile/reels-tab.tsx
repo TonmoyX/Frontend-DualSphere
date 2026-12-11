@@ -12,11 +12,13 @@ import { PostModal } from "@/components/post/post-modal";
 import { ShareButton } from "@/components/post/share-menu";
 import { errorMessage, get, post as apiPost } from "@/lib/api";
 import type { Post, Profile } from "@/lib/types";
+import { useSlowNetwork } from "@/lib/network";
 import { cn } from "@/lib/utils";
 import { useAuth } from "@/providers/auth-provider";
 
 type Page = { reels: Post[]; hasMore: boolean; locked: boolean };
-const videoOf = (p: Post) => p.media.find((m) => m.type === "video")?.url ?? "";
+const videoMedia = (p: Post) => p.media.find((m) => m.type === "video");
+const videoOf = (p: Post) => videoMedia(p)?.url ?? "";
 
 /** Profile "Reels" tab: every video the person posted (identity posts only), as a 9:16 grid. */
 export function ReelsTab({ p }: { p: Profile }) {
@@ -77,7 +79,7 @@ function ReelThumb({ reel, onOpen }: { reel: Post; onOpen: () => void }) {
       className="group relative aspect-[9/16] overflow-hidden rounded-md bg-zinc-900 sm:rounded-lg"
       aria-label="Open reel"
     >
-      <video ref={v} src={`${videoOf(reel)}#t=0.5`} muted loop playsInline preload="metadata" disablePictureInPicture className="size-full object-cover transition-transform duration-300 group-hover:scale-105" />
+      <video ref={v} src={`${videoOf(reel)}#t=0.5`} poster={videoMedia(reel)?.poster} muted loop playsInline preload={videoMedia(reel)?.poster ? "none" : "metadata"} disablePictureInPicture className="size-full object-cover transition-transform duration-300 group-hover:scale-105" />
       <span className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/70 via-transparent to-black/10" />
       <span className="absolute top-2 right-2 text-white drop-shadow"><Clapperboard className="size-4" /></span>
       <span className="absolute bottom-2 left-2 flex items-center gap-3 text-[13px] font-semibold text-white drop-shadow">
@@ -160,6 +162,7 @@ function Reel({ reel, active, near, muted, setMuted, queryKey, onClose }: {
   reel: Post; active: boolean; near: boolean; muted: boolean; setMuted: (m: boolean) => void; queryKey: unknown[]; onClose: () => void;
 }) {
   const v = useRef<HTMLVideoElement>(null);
+  const slow = useSlowNetwork();
   const { user } = useAuth();
   const router = useRouter();
   const qc = useQueryClient();
@@ -206,7 +209,8 @@ function Reel({ reel, active, near, muted, setMuted, queryKey, onClose }: {
       {near && (
         <video
           ref={v}
-          src={videoOf(reel)}
+          src={(slow && videoMedia(reel)?.sd) || videoOf(reel)}
+          poster={videoMedia(reel)?.poster}
           loop
           playsInline
           muted={muted}

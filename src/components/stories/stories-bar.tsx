@@ -74,7 +74,10 @@ export function StoriesBar() {
                 // eslint-disable-next-line @next/next/no-img-element
                 <img src={latest.mediaUrl} alt="" className="size-full object-cover transition-transform duration-300 group-hover:scale-105" />
               )}
-              {latest.kind === "video" && latest.mediaUrl && <video src={latest.mediaUrl} muted preload="metadata" className="size-full object-cover" />}
+              {latest.kind === "video" && latest.mediaUrl && (latest.posterUrl
+                // eslint-disable-next-line @next/next/no-img-element
+                ? <img src={latest.posterUrl} alt="" className="size-full object-cover transition-transform duration-300 group-hover:scale-105" />
+                : <video src={latest.mediaUrl} muted preload="metadata" className="size-full object-cover" />)}
               {latest.kind === "text" && (
                 <div className="grid size-full place-items-center p-2" style={{ background: latest.background ?? undefined }}>
                   <p className="line-clamp-4 text-center text-xs font-bold text-white">{latest.text}</p>

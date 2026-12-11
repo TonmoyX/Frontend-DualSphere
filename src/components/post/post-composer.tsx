@@ -14,7 +14,7 @@ import { errorMessage, get, post } from "@/lib/api";
 import type { FeedPage, Post, PostTag, SharePolicy, Visibility } from "@/lib/types";
 import { TaggedLine, TagPicker } from "./tag-picker";
 import { SharePolicyPicker } from "./share-policy";
-import { uploadMedia, type UploadedMedia } from "@/lib/upload";
+import { pickedFileError, uploadMedia, type UploadedMedia } from "@/lib/upload";
 import { cn, toMinor } from "@/lib/utils";
 import { useAuth } from "@/providers/auth-provider";
 import { useSettings } from "@/providers/settings-provider";
@@ -147,8 +147,8 @@ export function PostComposer({ defaultMode = "identity", community, onPosted }: 
     for (const file of picked) {
       const isVideo = file.type.startsWith("video/");
       if (isVideo && !features.videoUploadsEnabled) { toast.error("Video uploads are disabled"); continue; }
-      const maxMb = isVideo ? limits.maxVideoMb : limits.maxImageMb;
-      if (file.size > maxMb * 1024 * 1024) { toast.error(`${file.name} exceeds ${maxMb} MB`); continue; }
+      const tooBig = pickedFileError(file, limits);
+      if (tooBig) { toast.error(tooBig); continue; }
       const key = crypto.randomUUID();
       setFiles((f) => [...f, { key, file, preview: URL.createObjectURL(file), progress: 0 }]);
       uploadMedia(file, "post", (progress) => setFiles((f) => f.map((x) => (x.key === key ? { ...x, progress } : x))))

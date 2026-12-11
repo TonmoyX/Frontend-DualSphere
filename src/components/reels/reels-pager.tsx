@@ -10,6 +10,7 @@ import { AnonAvatar, compact, Spinner, UserAvatar } from "@/components/common/bi
 import { ShareButton } from "@/components/post/share-menu";
 import { del, errorMessage, get, post as apiPost } from "@/lib/api";
 import type { FeedPage, Post } from "@/lib/types";
+import { useSlowNetwork } from "@/lib/network";
 import { cn } from "@/lib/utils";
 import { useAuth } from "@/providers/auth-provider";
 
@@ -78,6 +79,7 @@ function Reel({ post, active, near, muted, onMute, onVisible, patch }: {
   const [flash, setFlash] = useState<"play" | "pause" | null>(null);
   const [progress, setProgress] = useState(0);
   const media = post.media.find((m) => m.type === "video")!;
+  const slow = useSlowNetwork();
   const anon = post.visibility === "anonymous" || !post.author;
   const need = (fn: () => void) => () => (user ? fn() : router.push("/login"));
 
@@ -132,7 +134,8 @@ function Reel({ post, active, near, muted, onMute, onVisible, patch }: {
     <section ref={ref} className="relative h-dvh snap-start snap-always overflow-hidden bg-black" aria-label={`Reel by ${anon ? "Anonymous" : post.author!.displayName}`}>
       <video
         ref={video}
-        src={near ? media.url : undefined}
+        src={near ? ((slow && media.sd) || media.url) : undefined}
+        poster={media.poster}
         preload={near ? "auto" : "none"}
         muted={muted}
         loop

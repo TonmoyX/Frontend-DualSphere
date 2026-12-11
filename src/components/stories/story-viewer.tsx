@@ -12,6 +12,7 @@ import { pauseAllVideos } from "@/components/common/video-player";
 import { AnimatedEmoji } from "@/components/messages/animated-emoji";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { del, errorMessage, get, post } from "@/lib/api";
+import { useSlowNetwork } from "@/lib/network";
 import { markViewersChecked, useViewersCheckedAt, viewersCheckedAt } from "@/lib/story-viewers-seen";
 import type { StoryGroup } from "@/lib/types";
 import { cn } from "@/lib/utils";
@@ -39,6 +40,7 @@ export function StoryViewer({ groups, start, onClose }: { groups: StoryGroup[]; 
   const [bursts, setBursts] = useState<{ key: number; emoji: string; x: number }[]>([]); // fly-up reaction animations
   const burstKey = useRef(0);
   const video = useRef<HTMLVideoElement>(null);
+  const slowNet = useSlowNetwork();
   const holdTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const group = groups[gi];
@@ -222,7 +224,8 @@ export function StoryViewer({ groups, start, onClose }: { groups: StoryGroup[]; 
               {story.kind === "video" && story.mediaUrl && (
                 <video
                   ref={video}
-                  src={story.mediaUrl}
+                  src={(slowNet && story.sdUrl) || story.mediaUrl}
+                  poster={story.posterUrl ?? undefined}
                   autoPlay
                   playsInline
                   muted={muted}

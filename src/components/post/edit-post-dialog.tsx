@@ -10,7 +10,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Textarea } from "@/components/ui/textarea";
 import { errorMessage, patch } from "@/lib/api";
 import type { Media, Post, PostTag } from "@/lib/types";
-import { uploadMedia } from "@/lib/upload";
+import { pickedFileError, uploadMedia } from "@/lib/upload";
 import { cn } from "@/lib/utils";
 import { useSettings } from "@/providers/settings-provider";
 import { TaggedLine, TagPicker } from "./tag-picker";
@@ -77,8 +77,8 @@ export function EditPostDialog({
     for (const file of picked) {
       const isVideo = file.type.startsWith("video/");
       if (isVideo && !features.videoUploadsEnabled) { toast.error("Video uploads are disabled"); continue; }
-      const maxMb = isVideo ? limits.maxVideoMb : limits.maxImageMb;
-      if (file.size > maxMb * 1024 * 1024) { toast.error(`${file.name} exceeds ${maxMb} MB`); continue; }
+      const tooBig = pickedFileError(file, limits);
+      if (tooBig) { toast.error(tooBig); continue; }
       const key = crypto.randomUUID();
       setItems((all) => [...all, { key, url: URL.createObjectURL(file), type: isVideo ? "video" : "image", progress: 0, isNew: true }]);
       uploadMedia(file, "post", (progress) => setItems((all) => all.map((x) => (x.key === key ? { ...x, progress } : x))))

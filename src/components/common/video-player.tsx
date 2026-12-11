@@ -3,6 +3,7 @@
 import { AnimatePresence, motion } from "framer-motion";
 import { Check, ChevronLeft, ChevronRight, Loader2, Maximize, Minimize, Pause, Play, RotateCcw, Settings, Volume, Volume1, Volume2, VolumeX } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { useSlowNetwork } from "@/lib/network";
 import { cn } from "@/lib/utils";
 
 const SPEEDS = [0.25, 0.5, 0.75, 1, 1.25, 1.5, 1.75, 2];
@@ -36,6 +37,7 @@ const handoff = new Map<string, { time: number; playing: boolean }>();
 
 /** Feed autoplay sound: off until the person unmutes a video, then on for the rest of the visit. */
 let feedSoundOn = false;
+const setFeedSound = (on: boolean) => { feedSoundOn = on; };
 export function leaveVideoState(src: string, state: { time: number; playing: boolean }) {
   handoff.set(src, state);
 }
@@ -45,7 +47,11 @@ export function takeVideoState(src: string) {
   return s;
 }
 
-export function VideoPlayer({ src, className, videoClassName, fill = false }: { src: string; className?: string; videoClassName?: string; fill?: boolean }) {
+/**
+ * src: the main (720p) file — also the key for feed ↔ modal continuity.
+ * sd: optional 360p copy (used on data saver / slow networks, or when picked in ⚙ Quality). poster: still frame.
+ */
+export function VideoPlayer({ src, sd, poster, className, videoClassName, fill = false }: { src: string; sd?: string; poster?: string; className?: string; videoClassName?: string; fill?: boolean }) {
   const wrap = useRef<HTMLDivElement>(null);
   const video = useRef<HTMLVideoElement>(null);
   const bar = useRef<HTMLDivElement>(null);
@@ -67,6 +73,19 @@ export function VideoPlayer({ src, className, videoClassName, fill = false }: { 
   const [buffered, setBuffered] = useState(0);
   const [speed, setSpeed] = useState(1);
   const [height, setHeight] = useState(0);
+  // Quality: automatic picks the 360p copy on slow connections; switching keeps the position and play state
+  const slow = useSlowNetwork();
+  const [choice, setChoice] = useState<"auto" | "hd" | "sd">("auto");
+  const useSd = !!sd && (choice === "sd" || (choice === "auto" && slow));
+  const playUrl = useSd ? sd! : src;
+  const switchTo = useRef<{ time: number; playing: boolean } | null>(null);
+  const pickQuality = (c: "auto" | "hd" | "sd") => {
+    const el = video.current;
+    const next = !!sd && (c === "sd" || (c === "auto" && slow)) ? sd : src;
+    if (el && next !== playUrl && el.readyState >= 1) switchTo.current = { time: el.currentTime, playing: !el.paused && !el.ended };
+    setChoice(c);
+    setMenu("main");
+  };
   const [fullscreen, setFullscreen] = useState(false);
   const [showUi, setShowUi] = useState(true);
   const [menu, setMenu] = useState<null | "main" | "speed" | "quality">(null);
@@ -179,7 +198,7 @@ export function VideoPlayer({ src, className, videoClassName, fill = false }: { 
       v.muted = false;
       if (v.volume === 0) v.volume = 0.5;
     } else v.muted = true;
-    feedSoundOn = !v.muted; // sound on → the next auto-played feed videos start with sound too
+    setFeedSound(!v.muted); // sound on → the next auto-played feed videos start with sound too
   };
   const setVolume = (val: number) => {
     const v = video.current;
@@ -187,7 +206,7 @@ export function VideoPlayer({ src, className, videoClassName, fill = false }: { 
     const x = Math.round(Math.min(Math.max(val, 0), 1) * 100) / 100;
     v.volume = x;
     v.muted = x === 0;
-    feedSoundOn = x > 0;
+    setFeedSound(x > 0);
     try { localStorage.setItem("ds-video-volume", String(x)); } catch {}
   };
   const volAt = (clientY: number) => {
@@ -270,7 +289,8 @@ export function VideoPlayer({ src, className, videoClassName, fill = false }: { 
     >
       <video
         ref={video}
-        src={src}
+        src={playUrl}
+        poster={poster}
         playsInline
         preload="metadata"
         controls={false}
@@ -286,7 +306,14 @@ export function VideoPlayer({ src, className, videoClassName, fill = false }: { 
         onPlaying={() => setWaiting(false)}
         onCanPlay={() => setWaiting(false)}
         onTimeUpdate={(e) => setTime(e.currentTarget.currentTime)}
-        onLoadedMetadata={(e) => { setDuration(e.currentTarget.duration); setHeight(e.currentTarget.videoHeight); }}
+        onLoadedMetadata={(e) => {
+          const el = e.currentTarget;
+          setDuration(el.duration);
+          setHeight(el.videoHeight);
+          const sw = switchTo.current;
+          switchTo.current = null;
+          if (sw) { el.currentTime = sw.time; if (sw.playing) void el.play().catch(() => {}); }
+        }}
         onDurationChange={(e) => setDuration(e.currentTarget.duration)}
         onProgress={(e) => {
           const v = e.currentTarget;
@@ -359,11 +386,24 @@ export function VideoPlayer({ src, className, videoClassName, fill = false }: { 
                 <button onClick={() => setMenu("main")} className="flex w-full items-center gap-2 border-b border-white/10 px-3 py-2.5 font-semibold hover:bg-white/10">
                   <ChevronLeft className="size-4" /> Quality
                 </button>
-                <button onClick={() => setMenu("main")} className="flex w-full items-center gap-2 px-4 py-2 hover:bg-white/10">
-                  <span className="w-5"><Check className="size-4" /></span>
-                  <span className="flex-1 text-left">Automatic{quality && ` (${quality})`}</span>
+                <button onClick={() => pickQuality("auto")} className="flex w-full items-center gap-2 px-4 py-2 hover:bg-white/10">
+                  <span className="w-5">{choice === "auto" && <Check className="size-4" />}</span>
+                  <span className="flex-1 text-left">Automatic{choice === "auto" && quality && ` (${quality})`}</span>
                 </button>
-                <p className="px-4 pt-1 pb-1.5 text-xs text-white/55">Plays at the best quality this video was uploaded in.</p>
+                {sd ? (
+                  <>
+                    <button onClick={() => pickQuality("hd")} className="flex w-full items-center gap-2 px-4 py-2 hover:bg-white/10">
+                      <span className="w-5">{choice === "hd" && <Check className="size-4" />}</span>
+                      <span className="flex-1 text-left">HD</span>
+                    </button>
+                    <button onClick={() => pickQuality("sd")} className="flex w-full items-center gap-2 px-4 py-2 hover:bg-white/10">
+                      <span className="w-5">{choice === "sd" && <Check className="size-4" />}</span>
+                      <span className="flex-1 text-left">360p <span className="text-white/55">· saves data</span></span>
+                    </button>
+                  </>
+                ) : (
+                  <p className="px-4 pt-1 pb-1.5 text-xs text-white/55">Plays at the best quality this video was uploaded in.</p>
+                )}
               </>
             )}
           </motion.div>

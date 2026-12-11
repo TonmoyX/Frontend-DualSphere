@@ -254,11 +254,11 @@ export function MessageBubble(p: Props) {
                     <div className={cn("relative grid gap-0.5 overflow-hidden rounded-xl", m.media.length > 1 ? "grid-cols-2" : "grid-cols-1")}>
                       {m.media.map((md) =>
                         md.type === "video" ? (
-                          <VideoPlayer key={md.url} src={md.url} videoClassName="max-h-96" />
+                          <VideoPlayer key={md.url} src={md.url} sd={md.sd} poster={md.poster} videoClassName="max-h-96" />
                         ) : (
                           <a key={md.url} href={md.url} target="_blank" rel="noreferrer">
                             {/* eslint-disable-next-line @next/next/no-img-element */}
-                            <img src={md.url} alt="" loading="lazy" className={cn("w-full object-cover", m.media.length > 1 ? "aspect-square" : "max-h-96")} />
+                            <img src={md.md ?? md.url} alt="" loading="lazy" className={cn("w-full object-cover", m.media.length > 1 ? "aspect-square" : "max-h-96")} />
                           </a>
                         ),
                       )}

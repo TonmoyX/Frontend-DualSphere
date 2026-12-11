@@ -47,9 +47,9 @@ export function MediaGrid({ media, bleed = false }: { media: Media[]; bleed?: bo
             className={cn("relative", n === 1 ? "" : "aspect-square", n === 3 && i === 0 && "row-span-2 aspect-auto")}
           >
             {m.type === "video" ? (
-              <VideoPlayer src={m.url} fill={n > 1} className={cn("bg-gradient-to-br from-zinc-900 via-zinc-800 to-zinc-900", n > 1 && "size-full")} />
+              <VideoPlayer src={m.url} sd={m.sd} poster={m.poster} fill={n > 1} className={cn("bg-gradient-to-br from-zinc-900 via-zinc-800 to-zinc-900", n > 1 && "size-full")} />
             ) : (
-              <FramedImage src={m.url} single={n === 1} onOpen={() => setOpen(m)} />
+              <FramedImage src={m.md ?? m.url} single={n === 1} onOpen={() => setOpen(m)} />
             )}
             {i === 3 && n > 4 && (
               <button type="button" onClick={() => setOpen(m)} className="absolute inset-0 grid place-items-center bg-black/55 text-3xl font-bold text-white">

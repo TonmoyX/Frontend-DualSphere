@@ -43,9 +43,10 @@ export function useVoiceRecorder() {
   const start = useCallback(async () => {
     const mime = pickMime();
     if (mime === null || !navigator.mediaDevices?.getUserMedia) throw new Error("Voice recording isn't supported in this browser");
-    const s = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
+    const s = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, channelCount: 1 } });
     stream.current = s;
-    const r = new MediaRecorder(s, mime ? { mimeType: mime, audioBitsPerSecond: 48_000 } : undefined);
+    // Voice: mono at 32 kbps (Opus/AAC) — clear speech at ~240 KB a minute
+    const r = new MediaRecorder(s, mime ? { mimeType: mime, audioBitsPerSecond: 32_000 } : { audioBitsPerSecond: 32_000 });
     chunks.current = [];
     cancelled.current = false;
     r.ondataavailable = (e) => e.data.size && chunks.current.push(e.data);

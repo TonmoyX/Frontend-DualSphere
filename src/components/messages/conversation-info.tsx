@@ -16,7 +16,7 @@ import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sh
 import { Switch } from "@/components/ui/switch";
 import { del, errorMessage, patch, post } from "@/lib/api";
 import type { Conversation } from "@/lib/types";
-import { uploadMedia } from "@/lib/upload";
+import { pickedFileError, uploadMedia } from "@/lib/upload";
 import { useSettings } from "@/providers/settings-provider";
 import { ConversationAvatar } from "./chat-avatar";
 import { conversationName, dmKeys } from "./dm";
@@ -38,7 +38,8 @@ export function ConversationInfo({ c, open, onOpenChange }: { c: Conversation; o
   const changePhoto = async (file: File | undefined) => {
     if (!file) return;
     if (!file.type.startsWith("image/")) return toast.error("Choose an image");
-    if (file.size > limits.maxImageMb * 1024 * 1024) return toast.error(`Images can be up to ${limits.maxImageMb} MB`);
+    const tooBig = pickedFileError(file, limits);
+    if (tooBig) return toast.error(tooBig);
     setPhotoBusy(0);
     try {
       const m = await uploadMedia(file, "group", (p) => setPhotoBusy(p));

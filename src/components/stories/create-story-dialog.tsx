@@ -8,7 +8,7 @@ import { Spinner } from "@/components/common/bits";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { errorMessage, post } from "@/lib/api";
-import { uploadMedia } from "@/lib/upload";
+import { pickedFileError, uploadMedia } from "@/lib/upload";
 import { cn } from "@/lib/utils";
 import { useSettings } from "@/providers/settings-provider";
 
@@ -59,9 +59,9 @@ export function CreateStoryDialog({ open, onOpenChange }: { open: boolean; onOpe
   const pick = (f?: File) => {
     if (!f) return;
     const video = f.type.startsWith("video/");
-    const max = video ? limits.maxVideoMb : limits.maxImageMb;
     if (video && !features.videoUploadsEnabled) return toast.error("Video uploads are disabled");
-    if (f.size > max * 1024 * 1024) return toast.error(`Max ${max} MB`);
+    const tooBig = pickedFileError(f, limits);
+    if (tooBig) return toast.error(tooBig);
     setFile(f);
     setPreview(URL.createObjectURL(f));
     setMode("media");
