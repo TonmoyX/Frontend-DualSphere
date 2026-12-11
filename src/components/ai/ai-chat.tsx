@@ -1,11 +1,11 @@
 "use client";
 
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowDown, ArrowUp, Check, Copy, ImagePlus, Lock, Menu, Mic, Pencil, RefreshCw, Square, SquarePen, X } from "lucide-react";
+import { ArrowDown, ArrowUp, Check, Copy, ImagePlus, Lock, Menu, Mic, Pencil, RefreshCw, Square, SquarePen, Wrench, X } from "lucide-react";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { Spinner } from "@/components/common/bits";
-import { getAiChat, getAiStatus, sendAiMessage, transcribeVoice, type AiChat, type AiImage, type AiMessage, type AiStatus, type SendInput } from "@/lib/ai";
+import { getAiChat, getAiStatus, isAiMaintenance, sendAiMessage, transcribeVoice, type AiChat, type AiImage, type AiMessage, type AiStatus, type SendInput } from "@/lib/ai";
 import { errorMessage } from "@/lib/api";
 import { uploadMedia } from "@/lib/upload";
 import { cn } from "@/lib/utils";
@@ -25,7 +25,12 @@ export function AiChatScreen({ chatId: initialId }: { chatId: string | null }) {
   const qc = useQueryClient();
   const { openList, newChat } = useAiShell();
   const [chatId, setChatId] = useState(initialId);
-  const status = useQuery({ queryKey: ["ai-status"], queryFn: getAiStatus });
+  // While under maintenance the status is checked again when the provider is due back, so the box returns by itself
+  const status = useQuery({
+    queryKey: ["ai-status"],
+    queryFn: getAiStatus,
+    refetchInterval: (q) => (q.state.data?.maintenance ? Math.min(Math.max(q.state.data.retryIn ?? 30, 15), 60) * 1000 : false),
+  });
   const loaded = useQuery({ queryKey: ["ai-chat", initialId], queryFn: () => getAiChat(initialId!), enabled: !!initialId, retry: false });
   // While you're sending, the screen shows its own copy; otherwise the saved chat
   const [local, setLocal] = useState<AiMessage[] | null>(null);
@@ -35,6 +40,8 @@ export function AiChatScreen({ chatId: initialId }: { chatId: string | null }) {
   const [busy, setBusy] = useState(false);
   const [looking, setLooking] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // A message that couldn't be saved goes back into the box (the box remounts with it)
+  const [draft, setDraft] = useState({ text: "", n: 0 });
   const [editing, setEditing] = useState<{ id: string; text: string } | null>(null);
   const stop = useRef<AbortController | null>(null);
   useEffect(() => () => stop.current?.abort(), []);
@@ -68,9 +75,11 @@ export function AiChatScreen({ chatId: initialId }: { chatId: string | null }) {
     const ctrl = new AbortController();
     stop.current = ctrl;
     let id = chatId;
+    let saved = input.mode !== "send";
     try {
       const res = await sendAiMessage(input, {
         onStart: ({ chat, userMessage }) => {
+          saved = true;
           if (!id) {
             id = chat.id;
             setChatId(chat.id);
@@ -89,11 +98,14 @@ export function AiChatScreen({ chatId: initialId }: { chatId: string | null }) {
       setLocal((cur) => cur?.map((m) => (m.id === TMP_REPLY && res.assistantMessage ? { ...m, id: res.assistantMessage.id } : m)) ?? cur);
       if (res.title && id) qc.setQueryData<ChatData>(["ai-chat", id], (d) => (d ? { ...d, chat: { ...d.chat, title: res.title! } } : d));
     } catch (e) {
-      if (!ctrl.signal.aborted) setError(errorMessage(e));
+      if (!ctrl.signal.aborted && !saved && mine) setDraft((d) => ({ text: mine.content, n: d.n + 1 })); // nothing was saved → back in the box
+      if (ctrl.signal.aborted) { /* stopped by you */ }
+      else if (isAiMaintenance(e)) qc.setQueryData<AiStatus>(["ai-status"], (st) => (st ? { ...st, maintenance: true, retryIn: st.retryIn || 30 } : st));
+      else setError(errorMessage(e));
     } finally {
       // An empty reply (failed / stopped before any text) is dropped; the rest is now the saved chat
       setLocal((cur) => {
-        const next = (cur ?? []).filter((m) => !(m.id === TMP_REPLY && !m.content));
+        const next = (cur ?? []).filter((m) => !(m.id === TMP_REPLY && !m.content) && !(m.id === TMP_USER && !saved && !ctrl.signal.aborted));
         if (id) qc.setQueryData<ChatData>(["ai-chat", id], (d) => (d ? { ...d, messages: next } : d));
         return next;
       });
@@ -123,6 +135,8 @@ export function AiChatScreen({ chatId: initialId }: { chatId: string | null }) {
 
   const off = status.data ? !status.data.enabled : false;
   const out = status.data?.remaining === 0;
+  const resting = !off && !!status.data?.maintenance;
+  const unanswered = !busy && !!chatId && messages[messages.length - 1]?.role === "user";
   const lastReply = [...messages].reverse().find((m) => m.role === "assistant");
 
   return (
@@ -171,14 +185,20 @@ export function AiChatScreen({ chatId: initialId }: { chatId: string | null }) {
                 />
               )
             ))}
-            {error && (
+            {error ? (
               <div className="flex items-center justify-center gap-3 text-sm text-destructive">
                 <span>{error}</span>
-                {!busy && messages[messages.length - 1]?.role === "user" && chatId && (
+                {unanswered && !resting && (
                   <button type="button" onClick={regenerate} className="rounded-full border border-destructive/40 px-3 py-1 font-medium hover:bg-destructive/10">Try again</button>
                 )}
               </div>
-            )}
+            ) : unanswered && !resting && !out && !off ? (
+              <div className="flex justify-center">
+                <button type="button" onClick={regenerate} className="inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-sm font-medium hover:bg-accent">
+                  <RefreshCw className="size-3.5" /> Get answer
+                </button>
+              </div>
+            ) : null}
           </div>
         )}
       </div>
@@ -192,10 +212,12 @@ export function AiChatScreen({ chatId: initialId }: { chatId: string | null }) {
         <div className="mx-auto w-full max-w-3xl">
           {off ? (
             <p className="py-3 text-center text-sm text-muted-foreground">The AI assistant isn&apos;t available right now.</p>
+          ) : resting ? (
+            <MaintenanceNotice />
           ) : out ? (
             <p className="py-3 text-center text-sm text-muted-foreground">You&apos;ve used today&apos;s {status.data?.perDay} AI requests — come back tomorrow.</p>
           ) : (
-            <Composer status={status.data} busy={busy} onSend={send} onStop={() => stop.current?.abort()} />
+            <Composer key={draft.n} initialText={draft.text} status={status.data} busy={busy} onSend={send} onStop={() => stop.current?.abort()} />
           )}
           <p className="mt-2 text-center text-[11px] text-muted-foreground">DualSphere AI can make mistakes. Check important info.</p>
         </div>
@@ -320,8 +342,25 @@ function TypingDots() {
 
 // ── Composer: text, pictures (button, paste or drop), voice ──
 
-function Composer({ status, busy, onSend, onStop }: { status?: AiStatus; busy: boolean; onSend: (text: string, images: { id: string; preview: string }[]) => void; onStop: () => void }) {
-  const [text, setText] = useState("");
+/** Shown instead of the message box while the AI provider is resting (limit reached / outage). */
+function MaintenanceNotice() {
+  return (
+    <div role="status" className="flex items-start gap-3 rounded-3xl border bg-card px-4 py-3.5 shadow-sm">
+      <span className="mt-0.5 grid size-9 shrink-0 place-items-center rounded-full bg-amber-500/15 text-amber-600 dark:text-amber-400">
+        <Wrench className="size-4" />
+      </span>
+      <div className="min-w-0">
+        <p className="text-sm font-semibold">DualSphere AI is under maintenance</p>
+        <p className="mt-0.5 text-sm text-muted-foreground">We&apos;re making a few improvements. Your chats are safe — please check back in a little while.</p>
+      </div>
+    </div>
+  );
+}
+
+function Composer({ initialText = "", status, busy, onSend, onStop }: {
+  initialText?: string; status?: AiStatus; busy: boolean; onSend: (text: string, images: { id: string; preview: string }[]) => void; onStop: () => void;
+}) {
+  const [text, setText] = useState(initialText);
   const [files, setFiles] = useState<Attachment[]>([]);
   const [drag, setDrag] = useState(false);
   const picker = useRef<HTMLInputElement>(null);
@@ -444,7 +483,8 @@ function VoiceButton({ onText }: { onText: (text: string) => void }) {
         if (text) onText(text);
         else toast.error("Couldn't hear anything — try again");
       } catch (e) {
-        toast.error(errorMessage(e));
+        if (isAiMaintenance(e)) toast(errorMessage(e));
+        else toast.error(errorMessage(e));
       } finally {
         setState("idle");
       }
