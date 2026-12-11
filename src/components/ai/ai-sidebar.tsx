@@ -79,7 +79,7 @@ export function AiSidebar({ onPicked }: { onPicked: () => void }) {
     <div className="flex h-full flex-col">
       <div className="space-y-2 p-3">
         <div className="flex items-center gap-2 px-1 pb-1">
-          <AiMark className="size-7 text-[10px]" />
+          <AiMark className="size-7 text-[11px]" />
           <span className="flex-1 font-bold">DualSphere AI</span>
         </div>
         <button type="button" onClick={newChat} className="flex w-full items-center gap-2 rounded-xl border bg-card px-3 py-2.5 text-sm font-semibold shadow-sm hover:bg-accent">

@@ -220,14 +220,14 @@ function AiButton({ active }: { active: boolean }) {
         <Link href="/ai" aria-label="DualSphere AI" aria-current={active ? "page" : undefined} className="group grid size-11 shrink-0 place-items-center rounded-full">
           <span
             className={cn(
-              "relative grid size-9 place-items-center overflow-hidden rounded-full bg-[conic-gradient(from_200deg,#6366f1,#a855f7,#ec4899,#f59e0b,#6366f1)] text-[13px] font-extrabold tracking-wide text-white",
+              "relative grid size-9 place-items-center overflow-hidden rounded-full bg-[conic-gradient(from_200deg,#6366f1,#a855f7,#ec4899,#f59e0b,#6366f1)] text-[14px] font-black tracking-wide text-white",
               "shadow-[0_4px_14px_-2px_rgba(168,85,247,0.6),inset_0_1px_1px_rgba(255,255,255,0.5),inset_0_-2px_4px_rgba(0,0,0,0.25)] transition-transform duration-200 group-hover:scale-105 group-active:scale-95",
               active && "ring-2 ring-primary/60 ring-offset-2 ring-offset-background",
             )}
           >
             {/* glossy highlight */}
-            <span aria-hidden className="pointer-events-none absolute inset-x-1 top-0.5 h-1/2 rounded-full bg-gradient-to-b from-white/60 to-white/0" />
-            <span className="relative drop-shadow-[0_1px_1px_rgba(0,0,0,0.35)]">AI</span>
+            <span aria-hidden className="pointer-events-none absolute inset-x-1 top-0.5 h-[42%] rounded-full bg-gradient-to-b from-white/50 to-white/0" />
+            <span className="relative [-webkit-text-stroke:0.5px_#fff] drop-shadow-[0_1px_1.5px_rgba(0,0,0,0.45)]">AI</span>
           </span>
         </Link>
       </TooltipTrigger>

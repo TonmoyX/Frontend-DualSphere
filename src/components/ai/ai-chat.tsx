@@ -311,7 +311,7 @@ function UserMessage({ m, editing, canEdit, onEdit, onCancel, onSave }: {
 function AssistantMessage({ m, streaming, looking, canRegenerate, onRegenerate }: { m: AiMessage; streaming: boolean; looking: boolean; canRegenerate: boolean; onRegenerate: () => void }) {
   return (
     <div className="group flex gap-3">
-      <AiMark className="mt-0.5 size-7 text-[10px]" />
+      <AiMark className="mt-0.5 size-7 text-[11px]" />
       <div className="min-w-0 flex-1">
         {m.content ? <Markdown text={m.content} /> : looking ? <p className="animate-pulse py-1 text-sm text-muted-foreground">Looking at your picture…</p> : streaming ? <TypingDots /> : null}
         {streaming && m.content && <span className="ml-0.5 inline-block h-4 w-1.5 animate-pulse rounded-sm bg-foreground/70 align-middle" />}
